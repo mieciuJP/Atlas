@@ -19,9 +19,24 @@
 #include "futils.h"
 
 LineGenerator::LineGenerator(int resolution) : points_(), powers_(), num_points_(2), resolution_(resolution),
+                                               shape_mode_(kModeLfo),
                                                loop_(false), smooth_(false), linear_(true), render_count_(0) {
   buffer_ = std::make_unique<vital::mono_float[]>(resolution + kExtraValues);
   initLinear();
+}
+
+void LineGenerator::setShapeMode(int mode) {
+  shape_mode_ = vital::utils::iclamp(mode, 0, kNumShapeModes - 1);
+}
+
+std::string LineGenerator::shapeModeName(int mode) {
+  switch (mode) {
+    case kModePerformer: return "performer";
+    case kModeStepSequencer: return "step_sequencer";
+    case kModeLfo:
+    default:
+      return "lfo";
+  }
 }
 
 void LineGenerator::initLinear() {
@@ -126,6 +141,8 @@ json LineGenerator::stateToJson() {
   data["powers"] = power_data;
   data["name"] = name_;
   data["smooth"] = smooth_;
+  data["mode"] = shape_mode_;
+  data["mode_name"] = shapeModeName(shape_mode_);
   return data;
 }
 
@@ -149,6 +166,17 @@ void LineGenerator::jsonToState(json data) {
   smooth_ = false;
   if (data.count("smooth"))
     smooth_ = data["smooth"];
+
+  shape_mode_ = kModeLfo;
+  if (data.count("mode") && data["mode"].is_number_integer())
+    setShapeMode(data["mode"].get<int>());
+  else if (data.count("mode_name") && data["mode_name"].is_string()) {
+    std::string mode = data["mode_name"].get<std::string>();
+    if (mode == "performer")
+      setShapeMode(kModePerformer);
+    else if (mode == "step_sequencer")
+      setShapeMode(kModeStepSequencer);
+  }
 
   int num_read = kMaxPoints;
   num_read = std::min(num_read, static_cast<int>(power_data.size()));

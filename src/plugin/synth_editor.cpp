@@ -140,6 +140,10 @@ namespace {
     return compactFloat(frequency, decimals) + " Hz";
   }
 
+  bool displayAccessibleFrequencyValuesInHz() {
+    return accessibilitySpeechSettings().frequency_values_in_hz || LoadSave::displayHzFrequency();
+  }
+
   bool parseNoteNameToMidi(const String& text, float& midi_note) {
     String note = text.trim().removeCharacters(" ");
     if (note.isEmpty())
@@ -249,6 +253,10 @@ namespace {
         return "FM from Sample";
       case vital::SynthOscillator::kFmGranular:
         return "FM from Granular";
+      case vital::SynthOscillator::kFmNoise:
+        return "FM from Noise";
+      case vital::SynthOscillator::kFmSpectral:
+        return "FM from Spectral";
       case vital::SynthOscillator::kRmOscillatorA:
         return "Ring Mod from " + oscillator_source_text(vital::ProducersModule::getFirstModulationIndex(oscillator_index));
       case vital::SynthOscillator::kRmOscillatorB:
@@ -259,6 +267,10 @@ namespace {
         return "Ring Mod from Sample";
       case vital::SynthOscillator::kRmGranular:
         return "Ring Mod from Granular";
+      case vital::SynthOscillator::kRmNoise:
+        return "Ring Mod from Noise";
+      case vital::SynthOscillator::kRmSpectral:
+        return "Ring Mod from Spectral";
       default:
         return "";
     }
@@ -269,9 +281,8 @@ namespace {
     if (distortion_text.isNotEmpty())
       return distortion_text;
 
-    const auto& settings = accessibilitySpeechSettings();
-    if (settings.frequency_values_in_hz &&
-        isSemitoneFrequencyParameter(bridge.getParameterId(), bridge.getDetails())) {
+    if (displayAccessibleFrequencyValuesInHz() && isSemitoneFrequencyParameter(bridge.getParameterId(),
+                                                                               bridge.getDetails())) {
       const float midi_note = bridge.convertToEngineValue(static_cast<float>(normalized_value));
       return formatHz(vital::utils::midiNoteToFrequency(midi_note));
     }
@@ -280,7 +291,6 @@ namespace {
   }
 
   double accessibleParameterValueForText(const ValueBridge& bridge, const String& text) {
-    const auto& settings = accessibilitySpeechSettings();
     if (isSemitoneFrequencyParameter(bridge.getParameterId(), bridge.getDetails())) {
       const String trimmed = text.trim();
       if (trimmed.isNotEmpty()) {
@@ -289,7 +299,7 @@ namespace {
           const auto& details = bridge.getDetails();
           return bridge.convertToPluginValue(jlimit(details.min, details.max, midi_note));
         }
-        if (settings.frequency_values_in_hz) {
+        if (displayAccessibleFrequencyValuesInHz()) {
           const float frequency = trimmed.removeCharacters(" ").toLowerCase()
                                          .removeCharacters("hz")
                                          .getFloatValue();
@@ -319,7 +329,7 @@ namespace {
         (lower.startsWith("loaded ") && lower.contains(" in oscillator")) ||
         (lower.startsWith("normalized ") && lower.contains(" frame")))
       return settings.wavetable_editor;
-    if (containsAny(lower, { "sample", "granular" }))
+    if (containsAny(lower, { "sample", "granular", "spectral" }))
       return settings.sample_browser;
     if (containsAny(lower, { "modulation", "midi learn", "assigned", "destination" }))
       return settings.modulation;
@@ -1062,13 +1072,13 @@ namespace {
     if (id.startsWith("filter_") &&
         (id.endsWith("_osc1_input") || id.endsWith("_osc2_input") ||
          id.endsWith("_osc3_input") || id.endsWith("_osc4_input") || id.endsWith("_sample_input") ||
-         id.endsWith("_filter_input")))
+         id.endsWith("_granular_input") || id.endsWith("_noise_input") || id.endsWith("_filter_input")))
       return true;
     return false;
   }
 
   int sectionRank(const String& section) {
-    static const std::array<const char*, 54> order = {{
+    static const std::array<const char*, 58> order = {{
       "Master and global",
       kPresetSection,
       "Voice and performance",
@@ -1079,6 +1089,8 @@ namespace {
       "Oscillator 4",
       "Sample",
       "Granular",
+      "Spectral",
+      "Noise",
       "Filter 1",
       "Filter 2",
       kEffectsChainSection,
@@ -1122,6 +1134,8 @@ namespace {
       "Zones - Oscillator 4",
       "Zones - Sample",
       "Zones - Granular",
+      "Zones - Spectral",
+      "Zones - Noise",
       "Other"
     }};
 
@@ -1141,7 +1155,8 @@ namespace {
   String groupForSection(const String& section) {
     if (section == kPresetSection)
       return "Presets";
-    if (section.startsWith("Oscillator") || section == "Sample" || section == "Granular")
+    if (section.startsWith("Oscillator") || section == "Sample" || section == "Granular" ||
+        section == "Spectral" || section == "Noise")
       return "Oscillators";
     if (section == "Voice and performance" || section == kSignalRoutingSection)
       return "Mixer and routing";
@@ -1217,11 +1232,14 @@ namespace {
     }
 
     auto oscillator_suffix_rank = [](const String& suffix) {
-      static const std::array<const char*, 35> oscillator_order = {{
+      static const std::array<const char*, 38> oscillator_order = {{
         "on",
+        "solo",
         "wave_frame",
         "transpose",
         "tune",
+        "fixed_frequency_mode",
+        "fixed_frequency",
         "level",
         "pan",
         "destination",
@@ -1356,6 +1374,76 @@ namespace {
       return 4690;
     }
 
+    if (id.startsWith("spectral_")) {
+      const String suffix = id.fromFirstOccurrenceOf("spectral_", false, false);
+      static const std::array<const char*, 35> spectral_order = {{
+        "on",
+        "solo",
+        "destination",
+        "play_mode",
+        "keytrack",
+        "root_key",
+        "position",
+        "speed",
+        "loop_start",
+        "loop_end",
+        "bin_low",
+        "bin_high",
+        "shift",
+        "stretch",
+        "blur",
+        "tilt",
+        "phase_randomize",
+        "freeze",
+        "keep_fundamental",
+        "phase_mode",
+        "preserve_transients",
+        "effect",
+        "effect_amount",
+        "transpose",
+        "tune",
+        "transpose_quantize_key",
+        "transpose_quantize_scale",
+        "transpose_quantize_mode",
+        "transpose_quantize",
+        "key_zone_start",
+        "key_zone_end",
+        "velocity_zone_start",
+        "velocity_zone_end",
+        "level",
+        "pan"
+      }};
+      for (int i = 0; i < static_cast<int>(spectral_order.size()); ++i) {
+        if (suffix == spectral_order[i])
+          return 4700 + i;
+      }
+      return 4790;
+    }
+
+    if (id.startsWith("noise_")) {
+      const String suffix = id.fromFirstOccurrenceOf("noise_", false, false);
+      static const std::array<const char*, 13> noise_order = {{
+        "on",
+        "destination",
+        "type",
+        "level",
+        "pan",
+        "width",
+        "low_cutoff",
+        "high_cutoff",
+        "filter_slope",
+        "key_zone_start",
+        "key_zone_end",
+        "velocity_zone_start",
+        "velocity_zone_end"
+      }};
+      for (int i = 0; i < static_cast<int>(noise_order.size()); ++i) {
+        if (suffix == noise_order[i])
+          return 5600 + i;
+      }
+      return 5690;
+    }
+
     for (int random = 1; random <= vital::kNumRandomLfos; ++random) {
       const String prefix = "random_" + String(random) + "_";
       if (!id.startsWith(prefix))
@@ -1391,7 +1479,7 @@ namespace {
     if (isMacroBipolarParameterId(id))
       return 11000 + id.fromFirstOccurrenceOf("macro_bipolar_", false, false).getIntValue();
 
-    static const std::array<const char*, 49> priority = {{
+    static const std::array<const char*, 53> priority = {{
       "volume",
       "polyphony",
       "oversampling",
@@ -1407,6 +1495,10 @@ namespace {
       "sample_destination",
       "granular_on",
       "granular_destination",
+      "spectral_on",
+      "spectral_destination",
+      "noise_on",
+      "noise_destination",
       "filter_1_on",
       "filter_1_filter_input",
       "filter_1_osc1_input",
@@ -1592,6 +1684,12 @@ namespace {
     if (id == "granular_key_zone_start" || id == "granular_key_zone_end" ||
         id == "granular_velocity_zone_start" || id == "granular_velocity_zone_end")
       return "Zones - Granular";
+    if (id == "spectral_key_zone_start" || id == "spectral_key_zone_end" ||
+        id == "spectral_velocity_zone_start" || id == "spectral_velocity_zone_end")
+      return "Zones - Spectral";
+    if (id == "noise_key_zone_start" || id == "noise_key_zone_end" ||
+        id == "noise_velocity_zone_start" || id == "noise_velocity_zone_end")
+      return "Zones - Noise";
     if (isRoutingParameter(id))
       return (id == "effect_chain_order" || id == "post_effect_order" || id.startsWith("effect_chain_slot_") ||
               id.endsWith("effect_chain_order") || id.endsWith("post_effect_order") ||
@@ -1603,6 +1701,8 @@ namespace {
     }
     if (id.startsWith("sample_")) return "Sample";
     if (id.startsWith("granular_")) return "Granular";
+    if (id.startsWith("spectral_")) return "Spectral";
+    if (id.startsWith("noise_")) return "Noise";
     if (id.startsWith("filter_1")) return "Filter 1";
     if (id.startsWith("filter_2")) return "Filter 2";
     if (id.startsWith("env_1")) return "Envelope 1";
@@ -1804,6 +1904,10 @@ namespace {
       if (const String common = descriptionForCommonSuffix(suffix, subject); common.isNotEmpty())
         return common;
       if (suffix == "wave_frame") return "Move through the frames of the oscillator wavetable.";
+      if (suffix == "fixed_frequency_mode")
+        return "Use the fixed frequency slider when MIDI tracking is off.";
+      if (suffix == "fixed_frequency")
+        return "Set the oscillator frequency in Hertz when fixed frequency mode is on and MIDI tracking is off.";
       if (suffix == "unison_voices") return "Set how many detuned copies this oscillator plays.";
       if (suffix == "unison_detune") return "Set the pitch spread between unison voices.";
       if (suffix == "unison_blend") return "Balance the main voice against the unison voices.";
@@ -3869,10 +3973,10 @@ SynthEditor::SynthEditor(SynthPlugin& synth) :
   addChildComponent(lfo_mseg_lfo_);
 
   lfo_mseg_mode_.setTitle("Mode");
-  lfo_mseg_mode_.setDescription("LFO editor mode");
-  lfo_mseg_mode_.setHelpText("Loop edits the normal looping Vital LFO. One shot and retrigger are editor labels for compatibility with ModWarp shortcuts.");
+  lfo_mseg_mode_.setDescription("LFO shape mode");
+  lfo_mseg_mode_.setHelpText("Choose normal LFO, Performer, or Step Sequencer editing.");
   lfo_mseg_mode_.setWantsKeyboardFocus(true);
-  lfo_mseg_mode_.addItemList({ "Loop", "One shot", "Retrigger per MIDI note" }, 1);
+  lfo_mseg_mode_.addItemList({ "LFO", "Performer", "Step Sequencer" }, 1);
   lfo_mseg_mode_.setSelectedItemIndex(0, dontSendNotification);
   lfo_mseg_mode_.onChange = [this] {
     if (!updating_lfo_mseg_controls_)
@@ -3918,7 +4022,13 @@ SynthEditor::SynthEditor(SynthPlugin& synth) :
   lfo_mseg_shape_.setWantsKeyboardFocus(true);
   lfo_mseg_shape_.addItemList({ "Custom", "Sine", "Triangle", "Square", "Saw up", "Saw down",
                                 "Pulse", "Ramp hold", "Step climb", "Step fall",
-                                "Flat 0", "Flat 50", "Flat 100" }, 1);
+                                "Flat 0", "Flat 50", "Flat 100", "Gate", "Double pulse",
+                                "Trance gate", "Up down", "Down up", "Half sine up",
+                                "Half sine down", "Short pulse", "Offbeat pulse",
+                                "Triplet gate", "Sidechain dip", "Reverse sidechain",
+                                "Stutter 4", "Stutter 8", "Stair up 4", "Stair down 4",
+                                "Zigzag steps", "Ramp up hold", "Ramp down hold",
+                                "Curve up", "Curve down", "Smooth dip", "Smooth rise" }, 1);
   lfo_mseg_shape_.setSelectedItemIndex(0, dontSendNotification);
   addChildComponent(lfo_mseg_shape_);
 
@@ -4013,9 +4123,6 @@ SynthEditor::SynthEditor(SynthPlugin& synth) :
   addAndMakeVisible(viewport_);
 
   buildSections();
-
-  // Announce Downloads-folder imports once, only when this instance actually
-  // copied new presets (not on every editor/FX-chain open).
   const int imported = synth_.takeDownloadedPresetsImported();
   if (imported > 0)
     postPluginAnnouncement("Imported " + String(imported) + " new presets from Downloads folder",
@@ -4415,10 +4522,20 @@ std::unique_ptr<AccessibleParameterRow> SynthEditor::createAccessibleParameterRo
 
   if (isEffectChoiceParameter(parameter_id, "eq_band_mode")) {
     return std::make_unique<AccessibleParameterRow>(
-        parameter, "EQ middle band mode",
+        parameter, "EQ band 1 mode",
         [](double value) { return value >= 0.5 ? "Notch" : "Shelf"; }, 1.0, 0.0,
         String(), String(),
-        "Choose whether the middle EQ band is a shelf or notch filter", true);
+        "Choose whether EQ band 1 is a shelf or notch filter", true);
+  }
+
+  for (int band = 2; band <= 4; ++band) {
+    if (isEffectChoiceParameter(parameter_id, "eq_band_" + String(band) + "_mode")) {
+      return std::make_unique<AccessibleParameterRow>(
+          parameter, "EQ band " + String(band) + " mode",
+          [](double value) { return value >= 0.5 ? "Notch" : "Shelf"; }, 1.0, 0.0,
+          String(), String(),
+          "Choose whether EQ band " + String(band) + " is a shelf or notch filter", true);
+    }
   }
 
   if (isEffectChoiceParameter(parameter_id, "eq_high_mode")) {
@@ -4435,6 +4552,14 @@ std::unique_ptr<AccessibleParameterRow> SynthEditor::createAccessibleParameterRo
         [](double value) { return value >= 0.5 ? "24 dB per octave" : "12 dB per octave"; }, 1.0, 0.0,
         String(), String(),
         "Choose the slope for the utility low cut and high cut filters", true);
+  }
+
+  if (parameter_id == "noise_filter_slope") {
+    return std::make_unique<AccessibleParameterRow>(
+        parameter, "Noise filter slope",
+        [](double value) { return value >= 0.5 ? "24 dB per octave" : "12 dB per octave"; }, 1.0, 0.0,
+        String(), String(),
+        "Choose the slope for the noise oscillator low cut and high cut filters", true);
   }
 
   if (parameter_id == "granular_mode") {
@@ -4985,6 +5110,16 @@ void SynthEditor::showSection(int index, bool announce) {
     addActionButton("Next sample", "Load the next sample into Granular",
                     [this] { loadShiftedSample(1, true); });
   }
+  else if (section_name == "Spectral") {
+    addActionButton("Load sample", "Load an audio sample for Spectral",
+                    [this] { chooseSampleFile(2); });
+    addActionButton("Browse sample folders", "Browse sample folders for Spectral",
+                    [this] { showSampleBrowserMenu(rows_container_, 2); });
+    addActionButton("Previous sample", "Load the previous sample into Spectral",
+                    [this] { loadShiftedSample(-1, 2); });
+    addActionButton("Next sample", "Load the next sample into Spectral",
+                    [this] { loadShiftedSample(1, 2); });
+  }
   else if (section_name.startsWith("LFO ")) {
     const int lfo = section_name.fromFirstOccurrenceOf("LFO ", false, false).getIntValue() - 1;
     if (isPositiveAndBelow(lfo, vital::kNumLfos)) {
@@ -5469,6 +5604,16 @@ void SynthEditor::showAllSections(bool announce) {
         addActionButton("Next sample", "Load the next sample into Granular",
                         [this] { loadShiftedSample(1, true); });
       }
+      else if (section_name == "Spectral") {
+        addActionButton("Load sample", "Load an audio sample for Spectral",
+                        [this] { chooseSampleFile(2); });
+        addActionButton("Browse sample folders", "Browse sample folders for Spectral",
+                        [this, section_ptr] { showSampleBrowserMenu(*section_ptr, 2); });
+        addActionButton("Previous sample", "Load the previous sample into Spectral",
+                        [this] { loadShiftedSample(-1, 2); });
+        addActionButton("Next sample", "Load the next sample into Spectral",
+                        [this] { loadShiftedSample(1, 2); });
+      }
       else if (section_name == kSignalRoutingSection) {
         refreshRoutingControls();
         routing_summary_.setVisible(true);
@@ -5512,7 +5657,9 @@ void SynthEditor::showAllSections(bool announce) {
           shape_ptr->setWantsKeyboardFocus(true);
           shape_ptr->addItemList({ "Custom", "Sine", "Triangle", "Square", "Saw up", "Saw down",
                                    "Pulse", "Ramp hold", "Step climb", "Step fall",
-                                   "Flat 0", "Flat 50", "Flat 100" }, 1);
+                                   "Flat 0", "Flat 50", "Flat 100", "Gate", "Double pulse",
+                                   "Trance gate", "Up down", "Down up", "Half sine up",
+                                   "Half sine down" }, 1);
           shape_ptr->setSelectedItemIndex(0, dontSendNotification);
           shape_ptr->setExplicitFocusOrder(focus_order++);
           shape_ptr->setBounds(flatten_section ? 16 : 10, section_y,
@@ -5682,8 +5829,11 @@ void SynthEditor::showAllSections(bool announce) {
           writeEffectChainOrder(section_name, order);
           pending_effect_chain_section_ = section_name;
           pending_effect_chain_selected_index_ = next;
-          MessageManager::callAsync([this, section_name, focusedTitle] {
-            rebuildSectionsAfterEffectOrderChange(section_name, focusedTitle);
+          Component::SafePointer<SynthEditor> safe_this(this);
+          MessageManager::callAsync([safe_this, section_name, focusedTitle] {
+            if (safe_this == nullptr)
+              return;
+            safe_this->rebuildSectionsAfterEffectOrderChange(section_name, focusedTitle);
           });
           postPluginAnnouncement(moved + " moved to position " + String(next + 1),
                                                  AccessibilityHandler::AnnouncementPriority::high);
@@ -7115,12 +7265,19 @@ void SynthEditor::applyLfoMode() {
   if (active_lfo_index_ < 0)
     return;
 
-  const int mode = jlimit(0, 2, lfo_mseg_mode_.getSelectedItemIndex());
-  const int vital_mode = mode == 0 ? vital::SynthLfo::kSync
-                       : mode == 1 ? vital::SynthLfo::kEnvelope
-                                   : vital::SynthLfo::kTrigger;
-  setParameterEngineValue("lfo_" + String(active_lfo_index_ + 1) + "_sync_type",
-                          static_cast<float>(vital_mode));
+  if (auto* generator = activeLfoGenerator()) {
+    const int mode = jlimit(0, LineGenerator::kNumShapeModes - 1, lfo_mseg_mode_.getSelectedItemIndex());
+    synth_.pauseProcessing(true);
+    generator->setShapeMode(mode);
+    if (mode == LineGenerator::kModeStepSequencer) {
+      generator->setSmooth(false);
+      for (int i = 0; i < generator->getNumPoints(); ++i)
+        generator->setPower(i, LineGenerator::kHoldPowerThreshold);
+      generator->render();
+    }
+    synth_.pauseProcessing(false);
+  }
+  updateLfoMsegSummary();
   postLfoAnnouncement("Mode " + lfo_mseg_mode_.getText() + ". Editing LFO " + String(active_lfo_index_ + 1));
 }
 
@@ -7166,12 +7323,9 @@ void SynthEditor::refreshLfoMsegControls() {
   ScopedValueSetter<bool> guard(updating_lfo_mseg_controls_, true);
   active_lfo_index_ = jlimit(0, vital::kNumLfos - 1, active_lfo_index_);
   lfo_mseg_lfo_.setSelectedItemIndex(active_lfo_index_, dontSendNotification);
-  if (auto* mode_bridge = parameterBridge("lfo_" + String(active_lfo_index_ + 1) + "_sync_type")) {
-    const int vital_mode = roundToInt(mode_bridge->convertToEngineValue(mode_bridge->getValue()));
-    const int editor_mode = vital_mode == vital::SynthLfo::kEnvelope ? 1
-                          : vital_mode == vital::SynthLfo::kTrigger ? 2 : 0;
-    lfo_mseg_mode_.setSelectedItemIndex(editor_mode, dontSendNotification);
-  }
+  if (auto* generator = activeLfoGenerator())
+    lfo_mseg_mode_.setSelectedItemIndex(jlimit(0, LineGenerator::kNumShapeModes - 1, generator->getShapeMode()),
+                                        dontSendNotification);
   lfo_mseg_cycle_.setSelectedItemIndex(jlimit(0, static_cast<int>(msegTimeDivisions().size()) - 1, lfo_cycle_index_),
                                        dontSendNotification);
   lfo_mseg_grid_.setSelectedItemIndex(jlimit(0, static_cast<int>(msegTimeDivisions().size()) - 1, lfo_grid_index_),
@@ -7204,7 +7358,9 @@ void SynthEditor::updateLfoMsegSummary() {
   if (generator) {
     const int point_index = currentLfoPointIndex();
     summary = "Editing LFO " + String(active_lfo_index_ + 1) +
-              ", " + String(generator->getNumPoints()) + " points";
+              ", " + lfo_mseg_mode_.getItemText(jlimit(0, LineGenerator::kNumShapeModes - 1,
+                                                       generator->getShapeMode())) +
+              " mode, " + String(generator->getNumPoints()) + " points";
     if (isPositiveAndBelow(point_index, generator->getNumPoints()))
       summary += ". " + lfoPointDescription(point_index);
     summary += generator->smooth() ? ". Smooth curves on." : ". Smooth curves off.";
@@ -7280,6 +7436,138 @@ void SynthEditor::moveToLfoPoint(int direction) {
   postLfoAnnouncement(lfoMsegStatusText());
 }
 
+void SynthEditor::moveToLfoPerformerBlock(int direction) {
+  auto* generator = activeLfoGenerator();
+  if (generator == nullptr || generator->getNumPoints() == 0) {
+    postLfoAnnouncement("No shapes");
+    return;
+  }
+
+  const float grid = lfoGridAmount();
+  const float tolerance = 0.0005f;
+  std::vector<float> blocks;
+  for (int i = 0; i < generator->getNumPoints(); ++i) {
+    const float phase = jlimit(0.0f, 1.0f, generator->getPoint(i).first);
+    const float block = snapLfoPhaseToGrid(std::floor((phase + tolerance) / grid) * grid);
+    if (blocks.empty() || std::abs(blocks.back() - block) > tolerance)
+      blocks.push_back(block);
+  }
+
+  if (blocks.empty()) {
+    postLfoAnnouncement("No shapes");
+    return;
+  }
+
+  int current = -1;
+  const float current_block = snapLfoPhaseToGrid(std::floor((lfo_cursor_phase_ + tolerance) / grid) * grid);
+  for (int i = 0; i < static_cast<int>(blocks.size()); ++i) {
+    if (std::abs(blocks[static_cast<size_t>(i)] - current_block) <= tolerance) {
+      current = i;
+      break;
+    }
+  }
+
+  int next = 0;
+  if (current >= 0)
+    next = jlimit(0, static_cast<int>(blocks.size()) - 1, current + direction);
+  else if (direction > 0) {
+    next = static_cast<int>(blocks.size()) - 1;
+    for (int i = 0; i < static_cast<int>(blocks.size()); ++i) {
+      if (blocks[static_cast<size_t>(i)] > lfo_cursor_phase_ + tolerance) {
+        next = i;
+        break;
+      }
+    }
+  }
+  else {
+    next = 0;
+    for (int i = static_cast<int>(blocks.size()) - 1; i >= 0; --i) {
+      if (blocks[static_cast<size_t>(i)] < lfo_cursor_phase_ - tolerance) {
+        next = i;
+        break;
+      }
+    }
+  }
+
+  lfo_cursor_phase_ = blocks[static_cast<size_t>(next)];
+  selected_lfo_point_phases_.clear();
+  int selected_point = -1;
+  for (int i = 0; i < generator->getNumPoints(); ++i) {
+    const float phase = generator->getPoint(i).first;
+    const float block = snapLfoPhaseToGrid(std::floor((phase + tolerance) / grid) * grid);
+    if (std::abs(block - lfo_cursor_phase_) <= tolerance) {
+      selected_lfo_point_phases_.push_back(phase);
+      if (selected_point < 0)
+        selected_point = i;
+    }
+  }
+
+  if (selected_point >= 0)
+    lfo_mseg_point_.setSelectedItemIndex(selected_point, dontSendNotification);
+  updateLfoMsegSummary();
+  postLfoAnnouncement("Shape " + String(next + 1) + ", " + lfoTimeDescription(lfo_cursor_phase_) +
+                      ", " + String(msegTimeDivisions()[lfo_grid_index_].name));
+}
+
+void SynthEditor::stepLfoCurve(int direction) {
+  auto* generator = activeLfoGenerator();
+  if (generator == nullptr || generator->getNumPoints() < 2)
+    return;
+
+  std::vector<int> indices = lfo_multi_selection_mode_ ? selectedLfoPointIndices() : std::vector<int>();
+  const int mode = generator->getShapeMode();
+  const int cursor_index = lfoPointIndexAtPhase(lfo_cursor_phase_);
+  const float tolerance = 0.0005f;
+
+  if (indices.empty() && mode == LineGenerator::kModePerformer) {
+    const float grid = lfoGridAmount();
+    const float current_block = snapLfoPhaseToGrid(std::floor((lfo_cursor_phase_ + tolerance) / grid) * grid);
+    for (int i = 0; i < generator->getNumPoints(); ++i) {
+      const float phase = generator->getPoint(i).first;
+      const float block = snapLfoPhaseToGrid(std::floor((phase + tolerance) / grid) * grid);
+      if (std::abs(block - current_block) <= tolerance)
+        indices.push_back(i);
+    }
+  }
+  else if (indices.empty() && mode == LineGenerator::kModeStepSequencer) {
+    for (int i = 0; i < generator->getNumPoints(); ++i) {
+      if (std::abs(generator->getPoint(i).first - lfo_cursor_phase_) <= tolerance)
+        indices.push_back(i);
+    }
+  }
+
+  if (indices.empty() && cursor_index >= 0)
+    indices.push_back(cursor_index);
+  if (indices.empty()) {
+    postLfoAnnouncement("No point selected. Press A to add a point at " + lfoTimeDescription(lfo_cursor_phase_));
+    return;
+  }
+
+  const int reference_index = indices.front();
+  const int reference_curve_point = isPositiveAndBelow(reference_index, generator->getNumPoints() - 1)
+      ? reference_index : generator->getNumPoints() - 2;
+  const int current_curve = curveIndexForPower(generator->getPower(reference_curve_point), generator->smooth());
+  const int next_curve = (current_curve + direction + kNumAccessibleLfoCurves) % kNumAccessibleLfoCurves;
+
+  synth_.pauseProcessing(true);
+  generator->setSmooth(smoothForCurveIndex(next_curve));
+  for (int index : indices) {
+    const int curve_point = isPositiveAndBelow(index, generator->getNumPoints() - 1)
+        ? index : generator->getNumPoints() - 2;
+    generator->setPower(curve_point, powerForCurveIndex(next_curve));
+  }
+  generator->render();
+  synth_.pauseProcessing(false);
+
+  lfo_mseg_curve_.setSelectedItemIndex(next_curve, dontSendNotification);
+  updateLfoMsegSummary();
+  if (indices.size() == 1)
+    postLfoAnnouncement("Curve " + curveNameForIndex(next_curve) + ", " + lfoPointDescription(indices.front()));
+  else
+    postLfoAnnouncement("Curve " + curveNameForIndex(next_curve) + ", " +
+                        String(static_cast<int>(indices.size())) + " points");
+}
+
 void SynthEditor::stepLfoShapePreset(int direction) {
   const int count = jmax(1, lfo_mseg_shape_.getNumItems());
   const int next = jlimit(0, count - 1, lfo_mseg_shape_.getSelectedItemIndex() + direction);
@@ -7319,8 +7607,10 @@ void SynthEditor::clearLfoShape() {
   generator->setNumPoints(2);
   generator->setPoint(0, { 0.0f, 0.5f });
   generator->setPoint(1, { 1.0f, 0.5f });
-  generator->setPower(0, 0.0f);
-  generator->setPower(1, 0.0f);
+  const float power = generator->getShapeMode() == LineGenerator::kModeStepSequencer ?
+      LineGenerator::kHoldPowerThreshold : 0.0f;
+  generator->setPower(0, power);
+  generator->setPower(1, power);
   generator->setSmooth(false);
   generator->render();
   synth_.pauseProcessing(false);
@@ -7380,7 +7670,12 @@ bool SynthEditor::handleLfoMsegShortcut(const KeyPress& key) {
     return true;
   }
   if (character == 'a') {
-    addLfoPoint();
+    if (auto* generator = activeLfoGenerator()) {
+      if (generator->getShapeMode() == LineGenerator::kModeLfo)
+        addLfoPoint();
+      else
+        applyLfoShapePreset();
+    }
     return true;
   }
   if (shift && character == 's') {
@@ -7408,10 +7703,7 @@ bool SynthEditor::handleLfoMsegShortcut(const KeyPress& key) {
     return true;
   }
   if (character == 'i' || character == 'k') {
-    const int direction = character == 'i' ? 1 : -1;
-    lfo_mseg_curve_.setSelectedItemIndex((lfo_mseg_curve_.getSelectedItemIndex() + direction +
-                                          lfo_mseg_curve_.getNumItems()) % jmax(1, lfo_mseg_curve_.getNumItems()),
-                                         sendNotificationSync);
+    stepLfoCurve(character == 'i' ? 1 : -1);
     return true;
   }
   if (character == 'j' || character == 'l') {
@@ -7419,15 +7711,35 @@ bool SynthEditor::handleLfoMsegShortcut(const KeyPress& key) {
     return true;
   }
   if (character == ',') {
-    moveToLfoPoint(-1);
+    if (auto* generator = activeLfoGenerator()) {
+      if (generator->getShapeMode() == LineGenerator::kModeStepSequencer)
+        moveLfoCursor(-lfoGridAmount());
+      else if (generator->getShapeMode() == LineGenerator::kModePerformer)
+        moveToLfoPerformerBlock(-1);
+      else
+        moveToLfoPoint(-1);
+    }
     return true;
   }
   if (character == '.') {
-    moveToLfoPoint(1);
+    if (auto* generator = activeLfoGenerator()) {
+      if (generator->getShapeMode() == LineGenerator::kModeStepSequencer)
+        moveLfoCursor(lfoGridAmount());
+      else if (generator->getShapeMode() == LineGenerator::kModePerformer)
+        moveToLfoPerformerBlock(1);
+      else
+        moveToLfoPoint(1);
+    }
     return true;
   }
   if (character == 'g' || character == 'h') {
     stepLfoShapePreset(character == 'h' ? 1 : -1);
+    return true;
+  }
+  if (character == 'm') {
+    const int count = jmax(1, lfo_mseg_mode_.getNumItems());
+    const int next = (lfo_mseg_mode_.getSelectedItemIndex() + 1) % count;
+    lfo_mseg_mode_.setSelectedItemIndex(next, sendNotificationSync);
     return true;
   }
   if (character == ';' || character == '\'') {
@@ -7649,57 +7961,374 @@ void SynthEditor::applyLfoShapePreset() {
     postLfoAnnouncement("Custom shape selected. No change applied.");
     return;
   }
-  if (shape == 1)
+  const int mode = generator->getShapeMode();
+  if (mode == LineGenerator::kModeLfo && shape == 1)
     generator->initSin();
-  else if (shape == 2)
+  else if (mode == LineGenerator::kModeLfo && shape == 2)
     generator->initTriangle();
-  else if (shape == 3)
+  else if (mode == LineGenerator::kModeLfo && shape == 3)
     generator->initSquare();
-  else if (shape == 4)
+  else if (mode == LineGenerator::kModeLfo && shape == 4)
     generator->initSawUp();
-  else if (shape == 5)
+  else if (mode == LineGenerator::kModeLfo && shape == 5)
     generator->initSawDown();
   else {
-    auto setPoints = [generator](std::initializer_list<std::pair<float, float>> points) {
-      generator->setNumPoints(static_cast<int>(points.size()));
+    struct ShapePoint {
+      float phase = 0.0f;
+      float value = 0.0f;
+      float power = 0.0f;
+    };
+
+    auto shape_points_for = [shape, mode]() {
+      std::vector<ShapePoint> points;
+      auto add = [&points](float phase, float value, float power = 0.0f) {
+        points.push_back({ phase, value, power });
+      };
+      const float hold = LineGenerator::kHoldPowerThreshold;
+      constexpr float pi = 3.14159265358979323846f;
+
+      if (shape == 1) {
+        add(0.0f, 0.5f);
+        add(0.5f, 1.0f);
+        add(1.0f, 0.5f);
+      }
+      else if (shape == 2) {
+        add(0.0f, 0.0f);
+        add(0.5f, 1.0f);
+        add(1.0f, 0.0f);
+      }
+      else if (shape == 3) {
+        add(0.0f, 1.0f, hold);
+        add(0.5f, 1.0f, hold);
+        add(0.5f, 0.0f, hold);
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 4) {
+        add(0.0f, 0.0f);
+        add(1.0f, 1.0f);
+      }
+      else if (shape == 5) {
+        add(0.0f, 1.0f);
+        add(1.0f, 0.0f);
+      }
+      else if (shape == 6) {
+        add(0.0f, 1.0f, hold);
+        add(0.25f, 1.0f, hold);
+        add(0.25f, 0.0f, hold);
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 7) {
+        add(0.0f, 0.0f, hold);
+        add(0.25f, 0.3f, hold);
+        add(0.5f, 0.7f, hold);
+        add(0.75f, 1.0f, hold);
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 8 || shape == 9) {
+        for (int i = 0; i <= 8; ++i) {
+          const float value = i / 8.0f;
+          add(i / 8.0f, shape == 8 ? value : 1.0f - value, hold);
+        }
+      }
+      else if (shape == 10) {
+        add(0.0f, 0.0f, hold);
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 11) {
+        add(0.0f, 0.5f, hold);
+        add(1.0f, 0.5f, hold);
+      }
+      else if (shape == 12) {
+        add(0.0f, 1.0f, hold);
+        add(1.0f, 1.0f, hold);
+      }
+      else if (shape == 13) {
+        add(0.0f, 1.0f, hold);
+        add(0.5f, 1.0f, hold);
+        add(0.5f, 0.0f, hold);
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 14) {
+        add(0.0f, 1.0f, hold);
+        add(0.25f, 1.0f, hold);
+        add(0.25f, 0.0f, hold);
+        add(0.5f, 0.0f, hold);
+        add(0.5f, 1.0f, hold);
+        add(0.75f, 1.0f, hold);
+        add(0.75f, 0.0f, hold);
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 15) {
+        add(0.0f, 1.0f, hold);
+        add(0.125f, 1.0f, hold);
+        add(0.125f, 0.0f, hold);
+        add(0.25f, 0.0f, hold);
+        add(0.25f, 1.0f, hold);
+        add(0.375f, 1.0f, hold);
+        add(0.375f, 0.0f, hold);
+        add(0.5f, 0.0f, hold);
+        add(0.5f, 1.0f, hold);
+        add(0.625f, 1.0f, hold);
+        add(0.625f, 0.0f, hold);
+        add(0.75f, 0.0f, hold);
+        add(0.75f, 1.0f, hold);
+        add(0.875f, 1.0f, hold);
+        add(0.875f, 0.0f, hold);
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 16) {
+        add(0.0f, 0.0f);
+        add(0.5f, 1.0f);
+        add(1.0f, 0.0f);
+      }
+      else if (shape == 17) {
+        add(0.0f, 1.0f);
+        add(0.5f, 0.0f);
+        add(1.0f, 1.0f);
+      }
+      else if (shape == 18) {
+        add(0.0f, 0.0f);
+        add(1.0f, 1.0f);
+      }
+      else if (shape == 19) {
+        add(0.0f, 1.0f);
+        add(1.0f, 0.0f);
+      }
+      else if (shape == 20) {
+        add(0.0f, 1.0f, hold);
+        add(0.125f, 1.0f, hold);
+        add(0.125f, 0.0f, hold);
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 21) {
+        add(0.0f, 0.0f, hold);
+        add(0.5f, 0.0f, hold);
+        add(0.5f, 1.0f, hold);
+        add(0.75f, 1.0f, hold);
+        add(0.75f, 0.0f, hold);
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 22) {
+        for (int i = 0; i < 3; ++i) {
+          const float start = i / 3.0f;
+          const float end = start + 1.0f / 6.0f;
+          add(start, 1.0f, hold);
+          add(end, 1.0f, hold);
+          add(end, 0.0f, hold);
+        }
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 23) {
+        add(0.0f, 1.0f);
+        add(0.25f, 0.0f);
+        add(1.0f, 1.0f);
+      }
+      else if (shape == 24) {
+        add(0.0f, 0.0f);
+        add(0.75f, 1.0f);
+        add(1.0f, 0.0f);
+      }
+      else if (shape == 25 || shape == 26) {
+        const int steps = shape == 25 ? 4 : 8;
+        for (int i = 0; i < steps; ++i) {
+          const float start = i / static_cast<float>(steps);
+          const float mid = start + 0.5f / steps;
+          add(start, 1.0f, hold);
+          add(mid, 1.0f, hold);
+          add(mid, 0.0f, hold);
+        }
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 27 || shape == 28) {
+        for (int i = 0; i <= 4; ++i) {
+          const float phase = i / 4.0f;
+          const float value = i / 4.0f;
+          add(phase, shape == 27 ? value : 1.0f - value, hold);
+        }
+      }
+      else if (shape == 29) {
+        for (int i = 0; i <= 8; ++i)
+          add(i / 8.0f, (i % 2) ? 1.0f : 0.0f, hold);
+      }
+      else if (shape == 30) {
+        add(0.0f, 0.0f);
+        add(0.75f, 1.0f);
+        add(0.75f, 1.0f, hold);
+        add(1.0f, 1.0f, hold);
+      }
+      else if (shape == 31) {
+        add(0.0f, 1.0f);
+        add(0.75f, 0.0f);
+        add(0.75f, 0.0f, hold);
+        add(1.0f, 0.0f, hold);
+      }
+      else if (shape == 32) {
+        for (int i = 0; i <= 8; ++i) {
+          const float phase = i / 8.0f;
+          add(phase, phase * phase);
+        }
+      }
+      else if (shape == 33) {
+        for (int i = 0; i <= 8; ++i) {
+          const float phase = i / 8.0f;
+          add(phase, 1.0f - (1.0f - phase) * (1.0f - phase));
+        }
+      }
+      else if (shape == 34) {
+        for (int i = 0; i <= 8; ++i) {
+          const float phase = i / 8.0f;
+          add(phase, 1.0f - std::sin(phase * pi));
+        }
+      }
+      else {
+        for (int i = 0; i <= 8; ++i) {
+          const float phase = i / 8.0f;
+          add(phase, std::sin(phase * pi));
+        }
+      }
+
+      if (mode == LineGenerator::kModeStepSequencer) {
+        for (auto& point : points)
+          point.power = LineGenerator::kHoldPowerThreshold;
+      }
+      return points;
+    };
+
+    auto setPoints = [generator](std::vector<ShapePoint> points) {
+      constexpr float tolerance = 0.0005f;
+      for (auto& point : points) {
+        point.phase = jlimit(0.0f, 1.0f, point.phase);
+        point.value = jlimit(0.0f, 1.0f, point.value);
+      }
+      std::stable_sort(points.begin(), points.end(), [](const auto& a, const auto& b) {
+        return a.phase < b.phase;
+      });
+
+      std::vector<ShapePoint> cleaned;
+      cleaned.reserve(points.size() + 2);
+      if (points.empty() || points.front().phase > tolerance)
+        cleaned.push_back({ 0.0f, points.empty() ? 0.0f : points.front().value,
+                            points.empty() ? 0.0f : points.front().power });
+
+      for (size_t i = 0; i < points.size();) {
+        const float phase = points[i].phase;
+        size_t end = i + 1;
+        while (end < points.size() && std::abs(points[end].phase - phase) <= tolerance)
+          ++end;
+
+        if (end - i == 1) {
+          cleaned.push_back(points[i]);
+        }
+        else {
+          ShapePoint first = points[i];
+          ShapePoint last = points[end - 1];
+          first.phase = phase;
+          last.phase = phase;
+          cleaned.push_back(first);
+          if (std::abs(first.value - last.value) > tolerance || std::abs(first.power - last.power) > tolerance)
+            cleaned.push_back(last);
+        }
+        i = end;
+      }
+
+      if (cleaned.empty() || cleaned.back().phase < 1.0f - tolerance)
+        cleaned.push_back({ 1.0f, cleaned.empty() ? 0.0f : cleaned.back().value,
+                            cleaned.empty() ? 0.0f : cleaned.back().power });
+      else
+        cleaned.back().phase = 1.0f;
+
+      if (cleaned.size() > LineGenerator::kMaxPoints) {
+        cleaned.resize(LineGenerator::kMaxPoints);
+        cleaned.back().phase = 1.0f;
+      }
+
+      const int count = jmin(static_cast<int>(cleaned.size()), LineGenerator::kMaxPoints);
+      generator->setNumPoints(count);
       int index = 0;
-      for (const auto& point : points) {
-        generator->setPoint(index, { point.first, 1.0f - point.second });
-        generator->setPower(index, 0.0f);
+      for (const auto& point : cleaned) {
+        if (index >= count)
+          break;
+        generator->setPoint(index, { point.phase, 1.0f - point.value });
+        generator->setPower(index, point.power);
         index++;
       }
       generator->setSmooth(false);
       generator->render();
     };
 
-    if (shape == 6) {
-      setPoints({ { 0.0f, 1.0f }, { 0.25f, 0.0f }, { 1.0f, 1.0f } });
-    }
-    else if (shape == 7) {
-      setPoints({ { 0.0f, 0.0f }, { 0.25f, 0.3f }, { 0.5f, 0.7f }, { 0.75f, 1.0f }, { 1.0f, 0.0f } });
-    }
-    else if (shape == 8) {
-      setPoints({ { 0.0f, 0.0f }, { 0.125f, 0.125f }, { 0.25f, 0.25f }, { 0.375f, 0.375f },
-                  { 0.5f, 0.5f }, { 0.625f, 0.625f }, { 0.75f, 0.75f }, { 0.875f, 0.875f }, { 1.0f, 1.0f } });
-    }
-    else if (shape == 9) {
-      setPoints({ { 0.0f, 1.0f }, { 0.125f, 0.875f }, { 0.25f, 0.75f }, { 0.375f, 0.625f },
-                  { 0.5f, 0.5f }, { 0.625f, 0.375f }, { 0.75f, 0.25f }, { 0.875f, 0.125f }, { 1.0f, 0.0f } });
-    }
-    else if (shape == 10) {
-      setPoints({ { 0.0f, 0.0f }, { 1.0f, 0.0f } });
-    }
-    else if (shape == 11) {
-      setPoints({ { 0.0f, 0.5f }, { 1.0f, 0.5f } });
-    }
-    else {
-      setPoints({ { 0.0f, 1.0f }, { 1.0f, 1.0f } });
+    auto insertPoints = [this, generator, &setPoints](const std::vector<ShapePoint>& source) {
+      const float length = jlimit(0.01f, 1.0f, lfoGridAmount());
+      const float start = jlimit(0.0f, 1.0f - length, snapLfoPhaseToGrid(lfo_cursor_phase_));
+      const float end = start + length;
+      constexpr float tolerance = 0.0005f;
+      constexpr float tail_hold_margin = 0.03f;
+
+      std::vector<ShapePoint> points;
+      std::vector<ShapePoint> removed_points;
+      points.reserve(generator->getNumPoints() + source.size() + 4);
+      for (int i = 0; i < generator->getNumPoints(); ++i) {
+        const auto point = generator->getPoint(i);
+        if (point.first >= start - tolerance && point.first <= end + tolerance) {
+          removed_points.push_back({ point.first, 1.0f - point.second, generator->getPower(i) });
+          continue;
+        }
+        points.push_back({ point.first, 1.0f - point.second, generator->getPower(i) });
+      }
+
+      if (!removed_points.empty() && start > tolerance) {
+        ShapePoint previous_end = removed_points.back();
+        previous_end.phase = jmax(0.0f, start - jmax(length * tail_hold_margin, tolerance * 2.0f));
+        previous_end.power = LineGenerator::kHoldPowerThreshold;
+        points.push_back(previous_end);
+      }
+
+      std::vector<ShapePoint> source_with_tail = source;
+      if (!source_with_tail.empty()) {
+        auto last = source_with_tail.back();
+        last.phase = 1.0f;
+        last.power = LineGenerator::kHoldPowerThreshold;
+
+        ShapePoint tail = last;
+        tail.phase = jlimit(0.0f, 1.0f - tolerance * 2.0f, 1.0f - tail_hold_margin);
+        tail.power = LineGenerator::kHoldPowerThreshold;
+
+        source_with_tail.erase(std::remove_if(source_with_tail.begin(), source_with_tail.end(),
+                                              [tail](const auto& point) {
+                                                return point.phase > tail.phase - 0.0005f;
+                                              }),
+                               source_with_tail.end());
+        source_with_tail.push_back(tail);
+        source_with_tail.push_back(last);
+      }
+
+      for (const auto& point : source_with_tail) {
+        points.push_back({ start + point.phase * length, point.value, point.power });
+      }
+      std::sort(points.begin(), points.end(), [](const auto& a, const auto& b) {
+        return a.phase < b.phase;
+      });
+
+      setPoints(points);
+      lfo_cursor_phase_ = start;
+    };
+
+    const auto points = shape_points_for();
+    if (mode == LineGenerator::kModeLfo)
+      setPoints(points);
+    else
+      insertPoints(points);
+
+    if (shape == 1 || shape == 18 || shape == 19) {
+      generator->setSmooth(true);
+      generator->render();
     }
   }
+  generator->setShapeMode(mode);
   synth_.pauseProcessing(false);
 
   refreshLfoMsegControls();
-  postLfoAnnouncement("Applied shape " + lfo_mseg_shape_.getText());
+  postLfoAnnouncement((mode == LineGenerator::kModeLfo ? "Applied shape " : "Inserted shape ") +
+                      lfo_mseg_shape_.getText());
 }
 
 void SynthEditor::addLfoPoint() {
@@ -7737,6 +8366,11 @@ void SynthEditor::addLfoPoint() {
 
 void SynthEditor::deleteLfoPoint() {
   auto* generator = activeLfoGenerator();
+  if (generator != nullptr && generator->getShapeMode() != LineGenerator::kModeLfo) {
+    clearLfoPerformerBlock();
+    return;
+  }
+
   auto indices = lfo_multi_selection_mode_ ? selectedLfoPointIndices() : std::vector<int>();
   const int cursor_index = lfoPointIndexAtPhase(lfo_cursor_phase_);
   if (indices.empty() && cursor_index >= 0)
@@ -7766,6 +8400,96 @@ void SynthEditor::deleteLfoPoint() {
     postLfoAnnouncement("Deleted point, " + deleted);
   else
     postLfoAnnouncement("Deleted " + String(static_cast<int>(indices.size())) + " selected points");
+}
+
+void SynthEditor::clearLfoPerformerBlock() {
+  auto* generator = activeLfoGenerator();
+  if (generator == nullptr)
+    return;
+
+  const float length = jlimit(0.01f, 1.0f, lfoGridAmount());
+  const float start = jlimit(0.0f, 1.0f - length,
+                             snapLfoPhaseToGrid(std::floor((lfo_cursor_phase_ + 0.0005f) / length) * length));
+  const float end = jlimit(0.0f, 1.0f, start + length);
+  constexpr float tolerance = 0.0005f;
+
+  std::vector<CopiedLfoPoint> points;
+  points.reserve(generator->getNumPoints() + 2);
+  for (int i = 0; i < generator->getNumPoints(); ++i) {
+    const auto point = generator->getPoint(i);
+    if (point.first >= start - tolerance && point.first <= end + tolerance)
+      continue;
+    points.push_back({ point, generator->getPower(i) });
+  }
+
+  const float clear_power = LineGenerator::kHoldPowerThreshold;
+  points.push_back({ { start, 1.0f }, clear_power });
+  points.push_back({ { end, 1.0f }, clear_power });
+  std::sort(points.begin(), points.end(), [](const auto& a, const auto& b) {
+    return a.point.first < b.point.first;
+  });
+
+  std::vector<CopiedLfoPoint> cleaned;
+  cleaned.reserve(points.size() + 2);
+  if (points.empty() || points.front().point.first > tolerance)
+    cleaned.push_back({ { 0.0f, 1.0f }, clear_power });
+
+  for (size_t i = 0; i < points.size();) {
+    const float phase = jlimit(0.0f, 1.0f, points[i].point.first);
+    size_t end_index = i + 1;
+    while (end_index < points.size() && std::abs(points[end_index].point.first - phase) <= tolerance)
+      ++end_index;
+
+    if (end_index - i == 1) {
+      auto point = points[i];
+      point.point.first = phase;
+      cleaned.push_back(point);
+    }
+    else {
+      auto first = points[i];
+      auto last = points[end_index - 1];
+      first.point.first = phase;
+      last.point.first = phase;
+      cleaned.push_back(first);
+      if (std::abs(first.point.second - last.point.second) > tolerance ||
+          std::abs(first.power - last.power) > tolerance)
+        cleaned.push_back(last);
+    }
+    i = end_index;
+  }
+
+  if (cleaned.empty() || cleaned.back().point.first < 1.0f - tolerance)
+    cleaned.push_back({ { 1.0f, cleaned.empty() ? 1.0f : cleaned.back().point.second }, clear_power });
+  else
+    cleaned.back().point.first = 1.0f;
+
+  if (cleaned.size() > LineGenerator::kMaxPoints) {
+    cleaned.resize(LineGenerator::kMaxPoints);
+    cleaned.back().point.first = 1.0f;
+  }
+
+  const int count = jmin(static_cast<int>(cleaned.size()), LineGenerator::kMaxPoints);
+  synth_.pauseProcessing(true);
+  generator->setNumPoints(jmax(2, count));
+  for (int i = 0; i < count; ++i) {
+    generator->setPoint(i, cleaned[static_cast<size_t>(i)].point);
+    generator->setPower(i, cleaned[static_cast<size_t>(i)].power);
+  }
+  if (count == 1) {
+    generator->setPoint(1, { 1.0f, 1.0f });
+    generator->setPower(1, clear_power);
+  }
+  generator->setSmooth(false);
+  generator->render();
+  synth_.pauseProcessing(false);
+
+  lfo_cursor_phase_ = start;
+  selected_lfo_point_phases_.clear();
+  selected_lfo_point_phases_.push_back(start);
+  refreshLfoMsegControls();
+  postLfoAnnouncement((generator->getShapeMode() == LineGenerator::kModeStepSequencer ? "Cleared step, " :
+                       "Cleared shape, ") + lfoTimeDescription(start) + ", " +
+                      String(msegTimeDivisions()[lfo_grid_index_].name));
 }
 
 void SynthEditor::moveLfoPointTime(float delta) {
@@ -7953,6 +8677,8 @@ void SynthEditor::updateRoutingSummary() {
   summary +=
       "; Sample to " + textFor("sample_destination") +
       "; Granular to " + textFor("granular_destination") +
+      "; Spectral to " + textFor("spectral_destination") +
+      "; Noise to " + textFor("noise_destination") +
       "; Filter 1 to " + textFor("filter_1_destination") +
       "; Filter 2 to " + textFor("filter_2_destination") +
       ". Filter link: " +
@@ -8006,6 +8732,8 @@ void SynthEditor::applyRoutingPreset(int preset) {
     setParameterEngineValue("osc_4_destination", vital::constants::kEffects);
     setParameterEngineValue("sample_destination", vital::constants::kEffects);
     setParameterEngineValue("granular_destination", vital::constants::kEffects);
+    setParameterEngineValue("spectral_destination", vital::constants::kEffects);
+    setParameterEngineValue("noise_destination", vital::constants::kEffects);
     setParameterEngineValue("filter_1_destination", vital::constants::kEffects);
     setParameterEngineValue("filter_2_destination", vital::constants::kEffects);
     setParameterEngineValue("filter_1_filter_input", 0.0f);
@@ -8058,6 +8786,7 @@ void SynthEditor::readEffectChainOrder(const String& sectionName, int* order) co
 }
 
 void SynthEditor::writeEffectChainOrder(const String& sectionName, const int* order) {
+  synth_.pauseProcessing(true);
   const String prefix = effectChainPrefixForSection(sectionName);
   bool legacy_seen[vital::constants::kNumReorderableEffects] = {};
   bool can_sync_legacy_order = true;
@@ -8098,6 +8827,7 @@ void SynthEditor::writeEffectChainOrder(const String& sectionName, const int* or
     if (post_order->convertToEngineValue(post_order->getValue()) != 0.0f)
       setParameterEngineValue(prefix + "post_effect_order", 0.0f);
   }
+  synth_.pauseProcessing(false);
 }
 
 void SynthEditor::populateEffectChainSelector(ComboBox& selector, Label* summary, const String& sectionName) const {
@@ -8167,10 +8897,13 @@ void SynthEditor::moveSelectedEffect(int direction) {
   pending_effect_chain_section_ = last_section_name;
   pending_effect_chain_selected_index_ = next;
   const String focused_title = focusedAccessibleTitle();
-  MessageManager::callAsync([this, section = last_section_name, focused_title, next] {
-    rebuildSectionsAfterEffectOrderChange(section, focused_title);
-    refreshEffectChainControls();
-    effect_chain_selector_.setSelectedItemIndex(next, dontSendNotification);
+  Component::SafePointer<SynthEditor> safe_this(this);
+  MessageManager::callAsync([safe_this, section = last_section_name, focused_title, next] {
+    if (safe_this == nullptr)
+      return;
+    safe_this->rebuildSectionsAfterEffectOrderChange(section, focused_title);
+    safe_this->refreshEffectChainControls();
+    safe_this->effect_chain_selector_.setSelectedItemIndex(next, dontSendNotification);
   });
   postPluginAnnouncement(moved + " moved to position " + String(next + 1),
                                          AccessibilityHandler::AnnouncementPriority::high);
@@ -8589,8 +9322,11 @@ bool SynthEditor::moveEffectInSection(const String& sectionName, const String& e
   }
   pending_effect_chain_section_ = chain_section;
   pending_effect_chain_selected_index_ = next;
-  MessageManager::callAsync([this, sectionName, focusedTitle, parameter_id] {
-    rebuildSectionsAfterEffectOrderChange(sectionName, focusedTitle, parameter_id);
+  Component::SafePointer<SynthEditor> safe_this(this);
+  MessageManager::callAsync([safe_this, sectionName, focusedTitle, parameter_id] {
+    if (safe_this == nullptr)
+      return;
+    safe_this->rebuildSectionsAfterEffectOrderChange(sectionName, focusedTitle, parameter_id);
   });
   postPluginAnnouncement(moved + " moved to position " + String(next + 1),
                                          AccessibilityHandler::AnnouncementPriority::high);
@@ -9411,19 +10147,21 @@ void SynthEditor::showWavetableBrowserMenu(int oscillator, Component& target) {
   });
 }
 
-void SynthEditor::chooseSampleFile(bool granular) {
-  sample_chooser_ = std::make_unique<FileChooser>(granular ? "Load granular sample" : "Load audio sample",
+void SynthEditor::chooseSampleFile(int sample_target) {
+  const String title = sample_target == 2 ? "Load spectral sample" :
+                       sample_target == 1 ? "Load granular sample" : "Load audio sample";
+  sample_chooser_ = std::make_unique<FileChooser>(title,
                                                   File(), vital::kSampleExtensionsList);
   sample_chooser_->launchAsync(FileBrowserComponent::openMode | FileBrowserComponent::canSelectFiles,
-                               [this, granular](const FileChooser& chooser) {
+                               [this, sample_target](const FileChooser& chooser) {
     const auto file = chooser.getResult();
     if (file.existsAsFile())
-      loadSampleFile(file, granular);
+      loadSampleFile(file, sample_target);
     sample_chooser_.reset();
   });
 }
 
-void SynthEditor::loadSampleFile(const File& file, bool granular) {
+void SynthEditor::loadSampleFile(const File& file, int sample_target) {
   static constexpr int kMaxFileSamples = 17640000;
 
   try {
@@ -9441,7 +10179,8 @@ void SynthEditor::loadSampleFile(const File& file, bool granular) {
     sample_buffer.setSize(static_cast<int>(format_reader->numChannels), num_samples);
     format_reader->read(&sample_buffer, 0, num_samples, 0, true, true);
 
-    auto* sample = granular ? synth_.getGranularSample() : synth_.getSample();
+    auto* sample = sample_target == 2 ? synth_.getSpectralSample() :
+                   sample_target == 1 ? synth_.getGranularSample() : synth_.getSample();
     if (sample == nullptr)
       throw std::runtime_error("Sample engine is unavailable");
 
@@ -9455,8 +10194,10 @@ void SynthEditor::loadSampleFile(const File& file, bool granular) {
     sample->setLastBrowsedFile(file.getFullPathName().toStdString());
     synth_.pauseProcessing(false);
 
-    if (granular)
+    if (sample_target == 1)
       setParameterEngineValue("granular_on", 1.0f);
+    else if (sample_target == 2)
+      setParameterEngineValue("spectral_on", 1.0f);
 
     postPluginAnnouncement("Loaded sample " + file.getFileNameWithoutExtension(),
                                            AccessibilityHandler::AnnouncementPriority::high);
@@ -9470,15 +10211,16 @@ void SynthEditor::loadSampleFile(const File& file, bool granular) {
   }
 }
 
-void SynthEditor::loadShiftedSample(int direction, bool granular) {
-  auto* sample = granular ? synth_.getGranularSample() : synth_.getSample();
+void SynthEditor::loadShiftedSample(int direction, int sample_target) {
+  auto* sample = sample_target == 2 ? synth_.getSpectralSample() :
+                 sample_target == 1 ? synth_.getGranularSample() : synth_.getSample();
   const File current_file(sample != nullptr ? sample->getLastBrowsedFile() : std::string());
   if (!sample_browser_cache_valid_)
     refreshSampleBrowserCache();
 
   File sample_file = shiftedBrowserFile(cached_sample_browser_files_, current_file, direction);
   if (sample_file.existsAsFile()) {
-    loadSampleFile(sample_file, granular);
+    loadSampleFile(sample_file, sample_target);
     return;
   }
 
@@ -9486,7 +10228,7 @@ void SynthEditor::loadShiftedSample(int direction, bool granular) {
                                          AccessibilityHandler::AnnouncementPriority::high);
 }
 
-void SynthEditor::showSampleBrowserMenu(Component& target, bool granular) {
+void SynthEditor::showSampleBrowserMenu(Component& target, int sample_target) {
   const auto roots = browserRootsWithAdditionalFolders(LoadSave::kSampleFolderName,
                                                        LoadSave::kAdditionalSampleFoldersName);
   if (!sample_browser_cache_valid_)
@@ -9499,18 +10241,18 @@ void SynthEditor::showSampleBrowserMenu(Component& target, bool granular) {
   menu.addItem(kBrowserRescanMenuId, "Rescan sample folders");
   Component::SafePointer<Component> target_pointer(&target);
   menu.showMenuAsync(PopupMenu::Options().withTargetComponent(&target),
-                     [this, choices, granular, target_pointer](int result) {
+                     [this, choices, sample_target, target_pointer](int result) {
     if (result == kBrowserRescanMenuId) {
       cached_sample_browser_files_.clear();
       sample_browser_cache_valid_ = false;
       if (target_pointer != nullptr)
-        showSampleBrowserMenu(*target_pointer, granular);
+        showSampleBrowserMenu(*target_pointer, sample_target);
       return;
     }
     if (!isPositiveAndBelow(result - 1, static_cast<int>(choices->size())))
       return;
 
-    loadSampleFile((*choices)[static_cast<size_t>(result - 1)], granular);
+    loadSampleFile((*choices)[static_cast<size_t>(result - 1)], sample_target);
   });
 }
 

@@ -504,6 +504,10 @@ namespace vital {
     return voice_handler_->getGranularSample();
   }
 
+  Sample* SoundEngine::getSpectralSample() {
+    return voice_handler_->getSpectralSample();
+  }
+
   LineGenerator* SoundEngine::getLfoSource(int index) {
     return voice_handler_->getLfoSource(index);
   }

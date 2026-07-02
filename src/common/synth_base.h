@@ -77,6 +77,7 @@ class SynthBase : public MidiManager::Listener {
     WavetableCreator* getWavetableCreator(int index);
     vital::Sample* getSample();
     vital::Sample* getGranularSample();
+    vital::Sample* getSpectralSample();
     LineGenerator* getLfoSource(int index);
 
     int getSampleRate();
@@ -92,8 +93,6 @@ class SynthBase : public MidiManager::Listener {
     void clearActiveFile() { active_file_ = File(); }
     File getActiveFile() { return active_file_; }
 
-    // Returns how many presets were imported from the Downloads folder when this
-    // instance was created, then resets the count so it is only reported once.
     int takeDownloadedPresetsImported() {
       int count = downloaded_presets_imported_;
       downloaded_presets_imported_ = 0;

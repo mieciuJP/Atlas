@@ -85,6 +85,7 @@ namespace vital {
       Wavetable* getWavetable(int index);
       Sample* getSample();
       Sample* getGranularSample();
+      Sample* getSpectralSample();
       LineGenerator* getLfoSource(int index);
 
       void sustainOn(int channel);

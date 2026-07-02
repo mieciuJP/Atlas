@@ -23,9 +23,9 @@ namespace vital {
 
   EqualizerModule::EqualizerModule(std::string prefix) :
       SynthModule(0, 1),
-      low_mode_(nullptr), band_mode_(nullptr), high_mode_(nullptr), prefix_(prefix),
+      low_mode_(nullptr), band_modes_ { nullptr, nullptr, nullptr, nullptr }, high_mode_(nullptr), prefix_(prefix),
       high_pass_(nullptr), low_shelf_(nullptr),
-      notch_(nullptr), band_shelf_(nullptr),
+      notches_ { nullptr, nullptr, nullptr, nullptr }, band_shelves_ { nullptr, nullptr, nullptr, nullptr },
       low_pass_(nullptr), high_shelf_(nullptr) {
     audio_memory_ = std::make_shared<vital::StereoMemory>(vital::kAudioMemorySamples);
   }
@@ -37,41 +37,58 @@ namespace vital {
 
     high_pass_ = new DigitalSvf();
     low_shelf_ = new DigitalSvf();
-    band_shelf_ = new DigitalSvf();
-    notch_ = new DigitalSvf();
+    for (int i = 0; i < static_cast<int>(band_shelves_.size()); ++i) {
+      band_shelves_[i] = new DigitalSvf();
+      notches_[i] = new DigitalSvf();
+    }
     low_pass_ = new DigitalSvf();
     high_shelf_ = new DigitalSvf();
 
     high_pass_->setDriveCompensation(false);
     high_pass_->setBasic(true);
-    notch_->setDriveCompensation(false);
-    notch_->setBasic(true);
+    for (auto* notch : notches_) {
+      notch->setDriveCompensation(false);
+      notch->setBasic(true);
+    }
     low_pass_->setDriveCompensation(false);
     low_pass_->setBasic(true);
 
     addIdleProcessor(high_pass_);
     addIdleProcessor(low_shelf_);
-    addIdleProcessor(notch_);
-    addIdleProcessor(band_shelf_);
+    for (int i = 0; i < static_cast<int>(band_shelves_.size()); ++i) {
+      addIdleProcessor(notches_[i]);
+      addIdleProcessor(band_shelves_[i]);
+    }
     addIdleProcessor(low_pass_);
     addIdleProcessor(high_shelf_);
     low_pass_->useOutput(output());
     high_shelf_->useOutput(output());
 
     low_mode_ = createBaseControl(prefix_ + "eq_low_mode");
-    band_mode_ = createBaseControl(prefix_ + "eq_band_mode");
+    band_modes_[0] = createBaseControl(prefix_ + "eq_band_mode");
+    for (int i = 1; i < static_cast<int>(band_modes_.size()); ++i)
+      band_modes_[i] = createBaseControl(prefix_ + "eq_band_" + std::to_string(i + 1) + "_mode");
     high_mode_ = createBaseControl(prefix_ + "eq_high_mode");
 
     Output* low_cutoff_midi = createMonoModControl(prefix_ + "eq_low_cutoff", true, true);
-    Output* band_cutoff_midi = createMonoModControl(prefix_ + "eq_band_cutoff", true, true);
+    std::array<Output*, 4> band_cutoff_midi;
+    band_cutoff_midi[0] = createMonoModControl(prefix_ + "eq_band_cutoff", true, true);
+    for (int i = 1; i < static_cast<int>(band_cutoff_midi.size()); ++i)
+      band_cutoff_midi[i] = createMonoModControl(prefix_ + "eq_band_" + std::to_string(i + 1) + "_cutoff", true, true);
     Output* high_cutoff_midi = createMonoModControl(prefix_ + "eq_high_cutoff", true, true);
 
     Output* low_resonance = createMonoModControl(prefix_ + "eq_low_resonance");
-    Output* band_resonance = createMonoModControl(prefix_ + "eq_band_resonance");
+    std::array<Output*, 4> band_resonance;
+    band_resonance[0] = createMonoModControl(prefix_ + "eq_band_resonance");
+    for (int i = 1; i < static_cast<int>(band_resonance.size()); ++i)
+      band_resonance[i] = createMonoModControl(prefix_ + "eq_band_" + std::to_string(i + 1) + "_resonance");
     Output* high_resonance = createMonoModControl(prefix_ + "eq_high_resonance");
 
     Output* low_decibels = createMonoModControl(prefix_ + "eq_low_gain");
-    Output* band_decibels = createMonoModControl(prefix_ + "eq_band_gain");
+    std::array<Output*, 4> band_decibels;
+    band_decibels[0] = createMonoModControl(prefix_ + "eq_band_gain");
+    for (int i = 1; i < static_cast<int>(band_decibels.size()); ++i)
+      band_decibels[i] = createMonoModControl(prefix_ + "eq_band_" + std::to_string(i + 1) + "_gain");
     Output* high_decibels = createMonoModControl(prefix_ + "eq_high_gain");
 
     high_pass_->plug(&kPass, DigitalSvf::kStyle);
@@ -85,16 +102,18 @@ namespace vital {
     low_shelf_->plug(low_resonance, DigitalSvf::kResonance);
     low_shelf_->plug(low_decibels, DigitalSvf::kGain);
 
-    band_shelf_->plug(&kShelving, DigitalSvf::kStyle);
-    band_shelf_->plug(&constants::kValueOne, DigitalSvf::kPassBlend);
-    band_shelf_->plug(band_cutoff_midi, DigitalSvf::kMidiCutoff);
-    band_shelf_->plug(band_resonance, DigitalSvf::kResonance);
-    band_shelf_->plug(band_decibels, DigitalSvf::kGain);
+    for (int i = 0; i < static_cast<int>(band_shelves_.size()); ++i) {
+      band_shelves_[i]->plug(&kShelving, DigitalSvf::kStyle);
+      band_shelves_[i]->plug(&constants::kValueOne, DigitalSvf::kPassBlend);
+      band_shelves_[i]->plug(band_cutoff_midi[i], DigitalSvf::kMidiCutoff);
+      band_shelves_[i]->plug(band_resonance[i], DigitalSvf::kResonance);
+      band_shelves_[i]->plug(band_decibels[i], DigitalSvf::kGain);
 
-    notch_->plug(&kNotch, DigitalSvf::kStyle);
-    notch_->plug(&constants::kValueOne, DigitalSvf::kPassBlend);
-    notch_->plug(band_cutoff_midi, DigitalSvf::kMidiCutoff);
-    notch_->plug(band_resonance, DigitalSvf::kResonance);
+      notches_[i]->plug(&kNotch, DigitalSvf::kStyle);
+      notches_[i]->plug(&constants::kValueOne, DigitalSvf::kPassBlend);
+      notches_[i]->plug(band_cutoff_midi[i], DigitalSvf::kMidiCutoff);
+      notches_[i]->plug(band_resonance[i], DigitalSvf::kResonance);
+    }
 
     low_pass_->plug(&kPass, DigitalSvf::kStyle);
     low_pass_->plug(&constants::kValueZero, DigitalSvf::kPassBlend);
@@ -113,8 +132,10 @@ namespace vital {
   void EqualizerModule::hardReset() {
     high_pass_->reset(constants::kFullMask);
     low_shelf_->reset(constants::kFullMask);
-    band_shelf_->reset(constants::kFullMask);
-    notch_->reset(constants::kFullMask);
+    for (int i = 0; i < static_cast<int>(band_shelves_.size()); ++i) {
+      band_shelves_[i]->reset(constants::kFullMask);
+      notches_[i]->reset(constants::kFullMask);
+    }
     low_pass_->reset(constants::kFullMask);
     high_shelf_->reset(constants::kFullMask);
   }
@@ -125,8 +146,10 @@ namespace vital {
     if (enable) {
       high_pass_->reset(constants::kFullMask);
       low_shelf_->reset(constants::kFullMask);
-      band_shelf_->reset(constants::kFullMask);
-      notch_->reset(constants::kFullMask);
+      for (int i = 0; i < static_cast<int>(band_shelves_.size()); ++i) {
+        band_shelves_[i]->reset(constants::kFullMask);
+        notches_[i]->reset(constants::kFullMask);
+      }
       low_pass_->reset(constants::kFullMask);
       high_shelf_->reset(constants::kFullMask);
     }
@@ -135,8 +158,10 @@ namespace vital {
   void EqualizerModule::setSampleRate(int sample_rate) {
     high_pass_->setSampleRate(sample_rate);
     low_shelf_->setSampleRate(sample_rate);
-    band_shelf_->setSampleRate(sample_rate);
-    notch_->setSampleRate(sample_rate);
+    for (int i = 0; i < static_cast<int>(band_shelves_.size()); ++i) {
+      band_shelves_[i]->setSampleRate(sample_rate);
+      notches_[i]->setSampleRate(sample_rate);
+    }
     low_pass_->setSampleRate(sample_rate);
     high_shelf_->setSampleRate(sample_rate);
   }
@@ -145,12 +170,16 @@ namespace vital {
     SynthModule::process(num_samples);
 
     Processor* low_processor = low_mode_->value() ? high_pass_ : low_shelf_;
-    Processor* band_processor = band_mode_->value() ? notch_ : band_shelf_;
     Processor* high_processor = high_mode_->value() ? low_pass_ : high_shelf_;
 
     low_processor->processWithInput(audio_in, num_samples);
-    band_processor->processWithInput(low_processor->output()->buffer, num_samples);
-    high_processor->processWithInput(band_processor->output()->buffer, num_samples);
+    const poly_float* current_output = low_processor->output()->buffer;
+    for (int i = 0; i < static_cast<int>(band_shelves_.size()); ++i) {
+      Processor* band_processor = band_modes_[i]->value() ? notches_[i] : band_shelves_[i];
+      band_processor->processWithInput(current_output, num_samples);
+      current_output = band_processor->output()->buffer;
+    }
+    high_processor->processWithInput(current_output, num_samples);
 
     const poly_float* output_buffer = high_processor->output()->buffer;
     for (int i = 0; i < num_samples; ++i)

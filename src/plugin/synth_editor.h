@@ -228,10 +228,10 @@ class SynthEditor : public AudioProcessorEditor, public SynthGuiInterface,
     void normalizeWavetableFrame(int oscillator, int frame, bool allFrames);
     void removeWavetableFundamental(int oscillator, int frame, bool allFrames);
     void showWavetableBrowserMenu(int oscillator, Component& target);
-    void chooseSampleFile(bool granular = false);
-    void loadSampleFile(const File& file, bool granular = false);
-    void showSampleBrowserMenu(Component& target, bool granular = false);
-    void loadShiftedSample(int direction, bool granular = false);
+    void chooseSampleFile(int sample_target = 0);
+    void loadSampleFile(const File& file, int sample_target = 0);
+    void showSampleBrowserMenu(Component& target, int sample_target = 0);
+    void loadShiftedSample(int direction, int sample_target = 0);
     void chooseLfoPresetFile(int lfoIndex);
     void loadLfoPresetFile(int lfoIndex, const File& file);
     void saveLfoPresetFile(int lfoIndex);
@@ -285,6 +285,8 @@ class SynthEditor : public AudioProcessorEditor, public SynthGuiInterface,
     void applyLfoCycleLength();
     void moveLfoCursor(float delta);
     void moveToLfoPoint(int direction);
+    void moveToLfoPerformerBlock(int direction);
+    void stepLfoCurve(int direction);
     void stepLfoShapePreset(int direction);
     void stepLfoCycleLength(int direction);
     void stepLfoGrid(int direction);
@@ -293,6 +295,7 @@ class SynthEditor : public AudioProcessorEditor, public SynthGuiInterface,
     void applyLfoShapePreset();
     void addLfoPoint();
     void deleteLfoPoint();
+    void clearLfoPerformerBlock();
     void moveLfoPointTime(float delta);
     void moveLfoPointValue(float delta);
     void toggleLfoPointSelection();

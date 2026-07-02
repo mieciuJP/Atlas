@@ -40,12 +40,14 @@ namespace vital {
     Value* transpose_quantize_key = createBaseControl(prefix_ + "_transpose_quantize_key");
     Value* transpose_quantize_scale = createBaseControl(prefix_ + "_transpose_quantize_scale");
     Value* transpose_quantize_mode = createBaseControl(prefix_ + "_transpose_quantize_mode");
+    Value* fixed_frequency_mode = createBaseControl(prefix_ + "_fixed_frequency_mode");
 
     Input* reset = input(kReset);
 
     Output* wave_frame = createPolyModControl(prefix_ + "_wave_frame");
     Output* transpose = createPolyModControl(prefix_ + "_transpose", true, false, nullptr, reset);
     Output* tune = createPolyModControl(prefix_ + "_tune", true, false, nullptr, reset);
+    Output* fixed_frequency = createPolyModControl(prefix_ + "_fixed_frequency", true, false, nullptr, reset);
     Output* unison_voices = createPolyModControl(prefix_ + "_unison_voices");
     Output* unison_detune = createPolyModControl(prefix_ + "_unison_detune");
     Output* detune_power = createPolyModControl(prefix_ + "_detune_power");
@@ -80,6 +82,8 @@ namespace vital {
     oscillator_->plug(transpose_quantize_mode, SynthOscillator::kTransposeQuantizeMode);
     oscillator_->plug(transpose, SynthOscillator::kTranspose);
     oscillator_->plug(tune, SynthOscillator::kTune);
+    oscillator_->plug(fixed_frequency_mode, SynthOscillator::kFixedFrequencyMode);
+    oscillator_->plug(fixed_frequency, SynthOscillator::kFixedFrequency);
     oscillator_->plug(stack_style, SynthOscillator::kStackStyle);
     oscillator_->plug(unison_detune, SynthOscillator::kUnisonDetune);
     oscillator_->plug(unison_voices, SynthOscillator::kUnisonVoices);

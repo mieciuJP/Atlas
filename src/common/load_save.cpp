@@ -177,6 +177,10 @@ json LoadSave::stateToJson(SynthBase* synth, const CriticalSection& critical_sec
   if (granular_sample)
     settings_data["granular_sample"] = granular_sample->stateToJson();
 
+  vital::Sample* spectral_sample = synth->getSpectralSample();
+  if (spectral_sample)
+    settings_data["spectral_sample"] = spectral_sample->stateToJson();
+
   json modulations;
   vital::ModulationConnectionBank& modulation_bank = synth->getModulationBank();
   for (int i = 0; i < vital::kMaxModulationConnections; ++i) {
@@ -310,6 +314,19 @@ void LoadSave::loadGranularSample(SynthBase* synth, const json& json_sample) {
     return;
 
   vital::Sample* sample = synth->getGranularSample();
+  if (sample) {
+    try {
+      sample->jsonToState(json_sample);
+    }
+    catch (const json::exception&) { }
+  }
+}
+
+void LoadSave::loadSpectralSample(SynthBase* synth, const json& json_sample) {
+  if (!json_sample.is_object())
+    return;
+
+  vital::Sample* sample = synth->getSpectralSample();
   if (sample) {
     try {
       sample->jsonToState(json_sample);
@@ -1212,6 +1229,7 @@ bool LoadSave::jsonToState(SynthBase* synth, std::map<std::string, String>& save
   json modulations = arrayFieldOrEmpty(settings, "modulations");
   json sample = objectFieldOrEmpty(settings, "sample");
   json granular_sample = objectFieldOrEmpty(settings, "granular_sample");
+  json spectral_sample = objectFieldOrEmpty(settings, "spectral_sample");
   json wavetables = arrayFieldOrEmpty(settings, "wavetables");
   json lfos = arrayFieldOrEmpty(settings, "lfos");
 
@@ -1219,6 +1237,7 @@ bool LoadSave::jsonToState(SynthBase* synth, std::map<std::string, String>& save
   loadModulations(synth, modulations);
   loadSample(synth, sample);
   loadGranularSample(synth, granular_sample);
+  loadSpectralSample(synth, spectral_sample);
   loadWavetables(synth, wavetables);
   loadLfos(synth, lfos);
   loadSaveState(save_info, data);
@@ -2089,8 +2108,6 @@ File LoadSave::getUserFxDirectory() {
 }
 
 File LoadSave::getDownloadsDirectory() {
-  // JUCE has no dedicated "downloads" special location, but on both Windows and
-  // macOS the Downloads folder lives at <home>/Downloads.
   return File::getSpecialLocation(File::userHomeDirectory).getChildFile("Downloads");
 }
 

@@ -34,6 +34,8 @@ namespace vital {
         kRelease,
         kReleasePower,
         kTrigger,
+        kTempoSync,
+        kBeatsPerSecond,
         kNumInputs
       };
 
@@ -53,6 +55,7 @@ namespace vital {
     private:
       void processControlRate(int num_samples);
       void processAudioRate(int num_samples);
+      poly_float tempoSyncedTime(poly_float time);
 
       poly_float processSection(poly_float* audio_out, int from, int to,
                                 poly_float power, poly_float delta_power,
@@ -75,4 +78,3 @@ namespace vital {
       JUCE_LEAK_DETECTOR(Envelope)
   };
 } // namespace vital
-

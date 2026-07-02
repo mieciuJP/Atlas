@@ -575,7 +575,7 @@ namespace vital {
       transpose_quantize_(0), last_quantized_transpose_(0.0f), last_quantize_ratio_(1.0f),
       unison_(1), active_oscillators_(2), wavetable_(wavetable), wavetable_version_(wavetable->getVersion()),
       first_mod_oscillator_(nullptr), second_mod_oscillator_(nullptr), third_mod_oscillator_(nullptr),
-      sample_(nullptr), granular_(nullptr),
+      sample_(nullptr), granular_(nullptr), noise_(nullptr), spectral_(nullptr),
       fourier_frames1_(), fourier_frames2_() {
     pan_amplitude_ = 0.0f;
     center_amplitude_ = 0.0f;
@@ -1072,6 +1072,8 @@ namespace vital {
       case kFmOscillatorC:
       case kFmSample:
       case kFmGranular:
+      case kFmNoise:
+      case kFmSpectral:
         for (int i = 0; i < num_values; ++i)
           values[i] *= values[i];
         break;
@@ -1292,6 +1294,8 @@ namespace vital {
       case kFmOscillatorC:
       case kFmSample:
       case kFmGranular:
+      case kFmNoise:
+      case kFmSpectral:
         if (distortion_type == kFmOscillatorB)
           voice_block_.modulation_buffer = second_mod_oscillator_->buffer;
         else if (distortion_type == kFmOscillatorC)
@@ -1300,6 +1304,10 @@ namespace vital {
           voice_block_.modulation_buffer = sample_->buffer;
         else if (distortion_type == kFmGranular)
           voice_block_.modulation_buffer = granular_->buffer;
+        else if (distortion_type == kFmNoise)
+          voice_block_.modulation_buffer = noise_->buffer;
+        else if (distortion_type == kFmSpectral)
+          voice_block_.modulation_buffer = spectral_->buffer;
         else
           voice_block_.modulation_buffer = first_mod_oscillator_->buffer;
         
@@ -1315,6 +1323,8 @@ namespace vital {
       case kRmOscillatorC:
       case kRmSample:
       case kRmGranular:
+      case kRmNoise:
+      case kRmSpectral:
         if (distortion_type == kRmOscillatorB)
           voice_block_.modulation_buffer = second_mod_oscillator_->buffer;
         else if (distortion_type == kRmOscillatorC)
@@ -1323,6 +1333,10 @@ namespace vital {
           voice_block_.modulation_buffer = sample_->buffer;
         else if (distortion_type == kRmGranular)
           voice_block_.modulation_buffer = granular_->buffer;
+        else if (distortion_type == kRmNoise)
+          voice_block_.modulation_buffer = noise_->buffer;
+        else if (distortion_type == kRmSpectral)
+          voice_block_.modulation_buffer = spectral_->buffer;
         else
           voice_block_.modulation_buffer = first_mod_oscillator_->buffer;
 
@@ -1367,7 +1381,10 @@ namespace vital {
 
     const poly_float* transpose_buffer = input(kTranspose)->source->buffer;
     const poly_float* tune_buffer = input(kTune)->source->buffer;
+    const poly_float* fixed_frequency_buffer = input(kFixedFrequency)->source->buffer;
     const poly_float* phase_buffer = input(kPhase)->source->buffer;
+    const bool fixed_frequency_mode = input(kFixedFrequencyMode)->at(0)[0] >= 0.5f;
+    const bool use_fixed_frequency = fixed_frequency_mode && !midi_track;
 
     poly_float base_midi = current_midi + transpose_buffer[0] + tune_buffer[0];
     poly_float base_frequency = utils::midiNoteToFrequency(base_midi);
@@ -1387,6 +1404,8 @@ namespace vital {
 
       poly_float midi = snapTranspose(current_midi, transpose_buffer[i], snap_buffer) + tune_buffer[i];
       poly_float frequency = base_frequency * futils::midiOffsetToRatio(midi - base_midi);
+      if (use_fixed_frequency)
+        frequency = utils::clamp(fixed_frequency_buffer[i], 1.0f, getSampleRate() * 0.45f);
       poly_mask zero_mask = poly_int::lessThan(i, trigger_sample) & reset_mask;
       poly_float result = (frequency * sample_rate_scale) & ~zero_mask;
       inc_dest[i] = utils::maskLoad(utils::swapVoices(result), result, active_mask);

@@ -20,8 +20,9 @@
 
 namespace vital {
 
-  EnvelopeModule::EnvelopeModule(const std::string& prefix, bool force_audio_rate) :
-      SynthModule(kNumInputs, kNumOutputs), prefix_(prefix), force_audio_rate_(force_audio_rate) {
+  EnvelopeModule::EnvelopeModule(const std::string& prefix, const Output* beats_per_second, bool force_audio_rate) :
+      SynthModule(kNumInputs, kNumOutputs), prefix_(prefix), beats_per_second_(beats_per_second),
+      force_audio_rate_(force_audio_rate) {
     envelope_ = new Envelope();
     envelope_->useInput(input(kTrigger), Envelope::kTrigger);
     
@@ -39,6 +40,7 @@ namespace vital {
     Output* decay = createPolyModControl(prefix_ + "_decay");
     Output* sustain = createPolyModControl(prefix_ + "_sustain");
     Output* release = createPolyModControl(prefix_ + "_release");
+    Value* tempo_sync = createBaseControl(prefix_ + "_tempo_sync");
 
     Value* attack_power = createBaseControl(prefix_ + "_attack_power");
     Value* decay_power = createBaseControl(prefix_ + "_decay_power");
@@ -53,6 +55,8 @@ namespace vital {
     envelope_->plug(attack_power, Envelope::kAttackPower);
     envelope_->plug(decay_power, Envelope::kDecayPower);
     envelope_->plug(release_power, Envelope::kReleasePower);
+    envelope_->plug(tempo_sync, Envelope::kTempoSync);
+    envelope_->plug(beats_per_second_, Envelope::kBeatsPerSecond);
   }
 
   void EnvelopeModule::setRetriggerFromZero(bool retrigger_from_zero) {

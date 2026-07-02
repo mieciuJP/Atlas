@@ -24,6 +24,13 @@ using json = nlohmann::json;
 
 class LineGenerator {
   public:
+    enum ShapeMode {
+      kModeLfo,
+      kModePerformer,
+      kModeStepSequencer,
+      kNumShapeModes
+    };
+
     static constexpr int kMaxPoints = 100;
     static constexpr int kDefaultResolution = 2048;
     static constexpr int kExtraValues = 3;
@@ -43,6 +50,7 @@ class LineGenerator {
     void setLoop(bool loop) { loop_ = loop; render(); }
     void setName(const std::string& name) { name_ = name; }
     void setLastBrowsedFile(const std::string& path) { last_browsed_file_ = path; }
+    void setShapeMode(int mode);
     void setSmooth(bool smooth) { smooth_ = smooth; checkLineIsLinear(); render(); }
     void initLinear();
     void initTriangle();
@@ -61,6 +69,8 @@ class LineGenerator {
     float getValueAtPhase(float phase);
     std::string getName() const { return name_; }
     std::string getLastBrowsedFile() const { return last_browsed_file_; }
+    int getShapeMode() const { return shape_mode_; }
+    static std::string shapeModeName(int mode);
 
     void addPoint(int index, std::pair<float, float> position);
     void addMiddlePoint(int index);
@@ -115,6 +125,7 @@ class LineGenerator {
   protected:
     std::string name_;
     std::string last_browsed_file_;
+    int shape_mode_;
     std::pair<float, float> points_[kMaxPoints];
     float powers_[kMaxPoints];
     int num_points_;

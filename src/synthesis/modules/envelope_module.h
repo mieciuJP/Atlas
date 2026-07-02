@@ -34,7 +34,7 @@ namespace vital {
         kNumOutputs
       };
 
-      EnvelopeModule(const std::string& prefix, bool force_audio_rate = false);
+      EnvelopeModule(const std::string& prefix, const Output* beats_per_second, bool force_audio_rate = false);
       virtual ~EnvelopeModule() { }
 
       void init() override;
@@ -48,10 +48,10 @@ namespace vital {
 
     protected:
       std::string prefix_;
+      const Output* beats_per_second_;
       Envelope* envelope_;
       bool force_audio_rate_;
     
       JUCE_LEAK_DETECTOR(EnvelopeModule)
   };
 } // namespace vital
-

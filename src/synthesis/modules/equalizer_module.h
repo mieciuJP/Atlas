@@ -18,6 +18,8 @@
 
 #include "synth_module.h"
 
+#include <array>
+
 namespace vital {
   class DigitalSvf;
 
@@ -38,14 +40,14 @@ namespace vital {
 
     protected:
       Value* low_mode_;
-      Value* band_mode_;
+      std::array<Value*, 4> band_modes_;
       Value* high_mode_;
       std::string prefix_;
 
       DigitalSvf* high_pass_;
       DigitalSvf* low_shelf_;
-      DigitalSvf* notch_;
-      DigitalSvf* band_shelf_;
+      std::array<DigitalSvf*, 4> notches_;
+      std::array<DigitalSvf*, 4> band_shelves_;
       DigitalSvf* low_pass_;
       DigitalSvf* high_shelf_;
 

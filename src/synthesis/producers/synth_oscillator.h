@@ -68,6 +68,8 @@ namespace vital {
         kTransposeQuantizeScale,
         kTransposeQuantizeMode,
         kTune,
+        kFixedFrequencyMode,
+        kFixedFrequency,
         kAmplitude,
         kPan,
         kUnisonVoices,
@@ -135,6 +137,10 @@ namespace vital {
         kFmGranular,
         kRmOscillatorC,
         kRmGranular,
+        kFmNoise,
+        kRmNoise,
+        kFmSpectral,
+        kRmSpectral,
         kNumDistortionTypes
       };
 
@@ -233,6 +239,8 @@ namespace vital {
       void setThirdOscillatorOutput(Output* oscillator) { third_mod_oscillator_ = oscillator; }
       void setSampleOutput(Output* sample) { sample_ = sample; }
       void setGranularOutput(Output* granular) { granular_ = granular; }
+      void setNoiseOutput(Output* noise) { noise_ = noise; }
+      void setSpectralOutput(Output* spectral) { spectral_ = spectral; }
 
       virtual void setOversampleAmount(int oversample) override {
         Processor::setOversampleAmount(oversample);
@@ -324,6 +332,8 @@ namespace vital {
       Output* third_mod_oscillator_;
       Output* sample_;
       Output* granular_;
+      Output* noise_;
+      Output* spectral_;
     
       poly_float fourier_frames1_[kNumBuffers + 1][kSpectralBufferSize];
       poly_float fourier_frames2_[kNumBuffers + 1][kSpectralBufferSize];

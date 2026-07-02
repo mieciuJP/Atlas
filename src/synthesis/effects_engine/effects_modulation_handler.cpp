@@ -143,7 +143,7 @@ namespace vital {
 
     for (int i = 0; i < kNumEnvelopes; ++i) {
       std::string prefix = std::string("env_") + std::to_string(i + 1);
-      EnvelopeModule* envelope = new EnvelopeModule(prefix);
+      EnvelopeModule* envelope = new EnvelopeModule(prefix, beats_per_second_);
       envelope->plug(retrigger(), EnvelopeModule::kTrigger);
       addSubmodule(envelope);
       addProcessor(envelope);

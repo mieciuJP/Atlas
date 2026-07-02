@@ -16,6 +16,7 @@
 
 #include "envelope.h"
 #include "futils.h"
+#include "synth_constants.h"
 
 namespace vital {
 
@@ -36,10 +37,32 @@ namespace vital {
       processAudioRate(num_samples);
   }
 
+  poly_float Envelope::tempoSyncedTime(poly_float time) {
+    poly_mask sync_mask = poly_float::greaterThan(input(kTempoSync)->at(0), 0.5f);
+    if (!sync_mask.anyMask())
+      return time;
+
+    poly_float beats_per_second = utils::max(input(kBeatsPerSecond)->at(0), 0.0001f);
+    poly_float target_ratio = poly_float(1.0f) / utils::max(time * beats_per_second, 0.000001f);
+    poly_float closest_ratio = constants::kSyncedFrequencyRatios[1];
+    poly_float closest_distance = 1000000.0f;
+
+    for (int i = 1; i < constants::kNumSyncedFrequencyRatios; ++i) {
+      poly_float ratio = constants::kSyncedFrequencyRatios[i];
+      poly_float distance = poly_float::abs(ratio - target_ratio);
+      poly_mask closer = poly_float::lessThan(distance, closest_distance);
+      closest_ratio = utils::maskLoad(closest_ratio, ratio, closer);
+      closest_distance = utils::maskLoad(closest_distance, distance, closer);
+    }
+
+    poly_float synced = poly_float(1.0f) / utils::max(closest_ratio * beats_per_second, 0.000001f);
+    return utils::maskLoad(time, synced, sync_mask);
+  }
+
   void Envelope::processControlRate(int num_samples) {
     poly_mask trigger_mask = input(kTrigger)->source->trigger_mask;
     poly_float trigger_value = input(kTrigger)->source->trigger_value;
-    poly_float delay_time = utils::max(input(kDelay)->at(0), 0.0f);
+    poly_float delay_time = tempoSyncedTime(utils::max(input(kDelay)->at(0), 0.0f));
     poly_mask has_delay_mask = poly_float::notEqual(delay_time, 0.0f);
     poly_mask note_on_mask = poly_float::equal(trigger_value, kVoiceOn);
     trigger_value = utils::maskLoad(trigger_value, kVoiceIdle, has_delay_mask & note_on_mask);
@@ -69,20 +92,20 @@ namespace vital {
     poly_float delta_delay = delta_time / utils::max(delay_time, 0.0000001f);
     position_ += delta_delay & delay_mask;
 
-    poly_float attack_time = utils::max(input(kAttack)->at(0), 0.000000001f);
+    poly_float attack_time = tempoSyncedTime(utils::max(input(kAttack)->at(0), 0.000000001f));
     poly_float delta_attack = delta_time / attack_time;
     position_ += delta_attack & attack_mask;
 
-    poly_float hold_time = utils::max(input(kHold)->at(0), 0.0f);
+    poly_float hold_time = tempoSyncedTime(utils::max(input(kHold)->at(0), 0.0f));
     poly_mask has_hold_mask = poly_float::notEqual(hold_time, 0.0f);
     poly_float delta_hold = delta_time / utils::max(hold_time, 0.0000001f);
     position_ += delta_hold & hold_mask;
 
-    poly_float decay_time = utils::max(input(kDecay)->at(0), 0.000000001f);
+    poly_float decay_time = tempoSyncedTime(utils::max(input(kDecay)->at(0), 0.000000001f));
     poly_float delta_decay = delta_time / decay_time;
     position_ += delta_decay & decay_mask;
 
-    poly_float release_time = utils::max(input(kRelease)->at(0), 0.000000001f);
+    poly_float release_time = tempoSyncedTime(utils::max(input(kRelease)->at(0), 0.000000001f));
     poly_float delta_release = delta_time / release_time;
     position_ += delta_release & release_mask;
 
@@ -156,22 +179,22 @@ namespace vital {
 
     poly_float sustain_end = utils::clamp(input(kSustain)->at(0), 0.0f, 1.0f);
     
-    poly_float delay_time = utils::max(input(kDelay)->at(0), 0.0f);
+    poly_float delay_time = tempoSyncedTime(utils::max(input(kDelay)->at(0), 0.0f));
     poly_float delta_delay = delta_time / utils::max(delay_time, 0.0000001f);
     
-    poly_float attack_time = utils::max(input(kAttack)->at(0), 0.000000001f);
+    poly_float attack_time = tempoSyncedTime(utils::max(input(kAttack)->at(0), 0.000000001f));
     poly_float delta_attack = delta_time / attack_time;
     poly_float attack_power_end = -input(kAttackPower)->at(0);
 
-    poly_float hold_time = utils::max(input(kHold)->at(0), 0.0f);
+    poly_float hold_time = tempoSyncedTime(utils::max(input(kHold)->at(0), 0.0f));
     poly_mask has_hold_mask = poly_float::notEqual(hold_time, 0.0f);
     poly_float delta_hold = delta_time / utils::max(hold_time, 0.0000001f);
 
-    poly_float decay_time = utils::max(input(kDecay)->at(0), 0.000000001f);
+    poly_float decay_time = tempoSyncedTime(utils::max(input(kDecay)->at(0), 0.000000001f));
     poly_float delta_decay = delta_time / decay_time;
     poly_float decay_power_end = input(kDecayPower)->at(0);
 
-    poly_float release_time = utils::max(input(kRelease)->at(0), kMinimumClicklessRelease);
+    poly_float release_time = tempoSyncedTime(utils::max(input(kRelease)->at(0), kMinimumClicklessRelease));
     poly_float delta_release = delta_time / release_time;
     poly_float release_power_end = input(kReleasePower)->at(0);
 

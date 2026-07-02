@@ -42,6 +42,31 @@ namespace strings {
     "Random"
   };
 
+  const std::string kSpectralPlayModeNames[] = {
+    "Manual",
+    "Forward",
+    "Reverse",
+    "Loop",
+    "Bounce"
+  };
+
+  const std::string kSpectralPhaseModeNames[] = {
+    "Vocoder",
+    "Locked",
+    "Peak Locked"
+  };
+
+  const std::string kSpectralEffectNames[] = {
+    "None",
+    "Gate",
+    "Compress",
+    "Expand",
+    "Comb",
+    "Detune",
+    "Spread",
+    "Shaped Tone"
+  };
+
   const std::string kPostEffectOrderNames[] = {
     "Frequency Shifter then Limiter",
     "Limiter then Frequency Shifter"
@@ -416,7 +441,25 @@ namespace strings {
     "FM from Oscillator",
     "FM from Granular",
     "Ring Mod from Oscillator",
-    "Ring Mod from Granular"
+    "Ring Mod from Granular",
+    "FM from Noise",
+    "Ring Mod from Noise",
+    "FM from Spectral",
+    "Ring Mod from Spectral"
+  };
+
+  const std::string kNoiseTypeNames[] = {
+    "White",
+    "Bright White",
+    "Pink",
+    "Brown",
+    "Dark",
+    "Air"
+  };
+
+  const std::string kNoiseFilterSlopeNames[] = {
+    "12 dB",
+    "24 dB"
   };
 
   const std::string kSpectralMorphNames[] = {

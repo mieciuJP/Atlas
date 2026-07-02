@@ -21,10 +21,17 @@
 namespace vital {
   ProducersModule::ProducersModule() :
       SynthModule(kNumInputs, kNumOutputs), sample_destination_(nullptr),
+      sample_solo_(nullptr),
       sample_key_zone_start_(nullptr), sample_key_zone_end_(nullptr),
       sample_velocity_zone_start_(nullptr), sample_velocity_zone_end_(nullptr),
-      granular_destination_(nullptr), granular_key_zone_start_(nullptr), granular_key_zone_end_(nullptr),
+      granular_destination_(nullptr), granular_solo_(nullptr),
+      granular_key_zone_start_(nullptr), granular_key_zone_end_(nullptr),
       granular_velocity_zone_start_(nullptr), granular_velocity_zone_end_(nullptr),
+      noise_destination_(nullptr), noise_solo_(nullptr), noise_key_zone_start_(nullptr), noise_key_zone_end_(nullptr),
+      noise_velocity_zone_start_(nullptr), noise_velocity_zone_end_(nullptr), noise_(nullptr),
+      spectral_destination_(nullptr), spectral_solo_(nullptr),
+      spectral_key_zone_start_(nullptr), spectral_key_zone_end_(nullptr),
+      spectral_velocity_zone_start_(nullptr), spectral_velocity_zone_end_(nullptr), spectral_(nullptr),
       filter1_on_(nullptr), filter2_on_(nullptr) {
     for (int i = 0; i < kNumOscillators; ++i) {
       std::string number = std::to_string(i + 1);
@@ -33,6 +40,7 @@ namespace vital {
       addProcessor(oscillators_[i]);
       oscillators_[i]->enable(false);
       oscillator_destinations_[i] = nullptr;
+      oscillator_solo_[i] = nullptr;
       oscillator_key_zone_start_[i] = nullptr;
       oscillator_key_zone_end_[i] = nullptr;
       oscillator_velocity_zone_start_[i] = nullptr;
@@ -48,12 +56,23 @@ namespace vital {
     addSubmodule(granular_);
     addProcessor(granular_);
     granular_->enable(false);
+
+    noise_ = new NoiseModule();
+    addSubmodule(noise_);
+    addProcessor(noise_);
+    noise_->enable(false);
+
+    spectral_ = new SpectralModule();
+    addSubmodule(spectral_);
+    addProcessor(spectral_);
+    spectral_->enable(false);
   }
 
   void ProducersModule::init() {
     for (int i = 0; i < kNumOscillators; ++i) {
       std::string number = std::to_string(i + 1);
       oscillator_destinations_[i] = createBaseControl("osc_" + number + "_destination");
+      oscillator_solo_[i] = createBaseControl("osc_" + number + "_solo");
       oscillator_key_zone_start_[i] = createBaseControl("osc_" + number + "_key_zone_start");
       oscillator_key_zone_end_[i] = createBaseControl("osc_" + number + "_key_zone_end");
       oscillator_velocity_zone_start_[i] = createBaseControl("osc_" + number + "_velocity_zone_start");
@@ -67,6 +86,7 @@ namespace vital {
     }
 
     sample_destination_ = createBaseControl("sample_destination");
+    sample_solo_ = createBaseControl("sample_solo");
     sample_key_zone_start_ = createBaseControl("sample_key_zone_start");
     sample_key_zone_end_ = createBaseControl("sample_key_zone_end");
     sample_velocity_zone_start_ = createBaseControl("sample_velocity_zone_start");
@@ -79,6 +99,7 @@ namespace vital {
     sampler_->useInput(input(kMidi), SampleModule::kMidi);
 
     granular_destination_ = createBaseControl("granular_destination");
+    granular_solo_ = createBaseControl("granular_solo");
     granular_key_zone_start_ = createBaseControl("granular_key_zone_start");
     granular_key_zone_end_ = createBaseControl("granular_key_zone_end");
     granular_velocity_zone_start_ = createBaseControl("granular_velocity_zone_start");
@@ -87,6 +108,25 @@ namespace vital {
     granular_->useInput(input(kVoiceEvent), GranularModule::kVoiceEvent);
     granular_->useInput(input(kNoteCount), GranularModule::kNoteCount);
     granular_->useInput(input(kMidi), GranularModule::kMidi);
+
+    noise_destination_ = createBaseControl("noise_destination");
+    noise_solo_ = createBaseControl("noise_solo");
+    noise_key_zone_start_ = createBaseControl("noise_key_zone_start");
+    noise_key_zone_end_ = createBaseControl("noise_key_zone_end");
+    noise_velocity_zone_start_ = createBaseControl("noise_velocity_zone_start");
+    noise_velocity_zone_end_ = createBaseControl("noise_velocity_zone_end");
+    noise_->useInput(input(kReset), NoiseModule::kReset);
+    noise_->useInput(input(kNotePressed), NoiseModule::kNotePressed);
+
+    spectral_destination_ = createBaseControl("spectral_destination");
+    spectral_solo_ = createBaseControl("spectral_solo");
+    spectral_key_zone_start_ = createBaseControl("spectral_key_zone_start");
+    spectral_key_zone_end_ = createBaseControl("spectral_key_zone_end");
+    spectral_velocity_zone_start_ = createBaseControl("spectral_velocity_zone_start");
+    spectral_velocity_zone_end_ = createBaseControl("spectral_velocity_zone_end");
+    spectral_->useInput(input(kReset), SpectralModule::kReset);
+    spectral_->useInput(input(kMidi), SpectralModule::kMidi);
+    spectral_->useInput(input(kNotePressed), SpectralModule::kNotePressed);
 
     SynthModule::init();
     for (int i = 0; i < kNumOscillators; ++i) {
@@ -98,6 +138,8 @@ namespace vital {
       oscillators_[i]->oscillator()->setThirdOscillatorOutput(oscillators_[index3]->output(OscillatorModule::kRaw));
       oscillators_[i]->oscillator()->setSampleOutput(sampler_->output(SampleModule::kRaw));
       oscillators_[i]->oscillator()->setGranularOutput(granular_->output(GranularModule::kRaw));
+      oscillators_[i]->oscillator()->setNoiseOutput(noise_->output(NoiseModule::kRaw));
+      oscillators_[i]->oscillator()->setSpectralOutput(spectral_->output(SpectralModule::kRaw));
     }
   }
 
@@ -128,6 +170,8 @@ namespace vital {
 
     getLocalProcessor(sampler_)->process(num_samples);
     getLocalProcessor(granular_)->process(num_samples);
+    getLocalProcessor(noise_)->process(num_samples);
+    getLocalProcessor(spectral_)->process(num_samples);
 
     SynthOscillator::DistortionType distortion_types[kNumOscillators];
     bool processed[kNumOscillators];
@@ -171,8 +215,17 @@ namespace vital {
 
     bool filter1_on = isFilter1On();
     bool filter2_on = isFilter2On();
+    bool any_source_solo = false;
+    for (int i = 0; i < kNumOscillators; ++i)
+      any_source_solo = any_source_solo || oscillator_solo_[i]->value() >= 0.5f;
+    any_source_solo = any_source_solo || sample_solo_->value() >= 0.5f ||
+                      granular_solo_->value() >= 0.5f || noise_solo_->value() >= 0.5f ||
+                      spectral_solo_->value() >= 0.5f;
 
     for (int i = 0; i < kNumOscillators; ++i) {
+      if (any_source_solo && oscillator_solo_[i]->value() < 0.5f)
+        continue;
+
       const poly_float* buffer = oscillators_[i]->output(OscillatorModule::kLevelled)->buffer;
       poly_float zone_mask = getZoneMask(oscillator_key_zone_start_[i], oscillator_key_zone_end_[i],
                                          oscillator_velocity_zone_start_[i], oscillator_velocity_zone_end_[i]);
@@ -216,23 +269,25 @@ namespace vital {
     bool sample_bus2 = sample_destination == constants::kBus2;
     bool sample_bus3 = sample_destination == constants::kBus3;
     bool sample_direct_out = sample_destination == constants::kDirectOut;
-    if (sample_raw || (!filter2_sample && filter1_sample && !filter1_on) ||
-                      (!filter1_sample && filter2_sample && !filter2_on) ||
-                      (filter1_sample && filter2_sample && !filter1_on && !filter2_on)) {
-      addZonedBuffer(raw_output, sample, sample_zone_mask, num_samples);
+    if (!any_source_solo || sample_solo_->value() >= 0.5f) {
+      if (sample_raw || (!filter2_sample && filter1_sample && !filter1_on) ||
+                        (!filter1_sample && filter2_sample && !filter2_on) ||
+                        (filter1_sample && filter2_sample && !filter1_on && !filter2_on)) {
+        addZonedBuffer(raw_output, sample, sample_zone_mask, num_samples);
+      }
+      if (filter1_sample)
+        addZonedBuffer(filter1_output, sample, sample_zone_mask, num_samples);
+      if (filter2_sample)
+        addZonedBuffer(filter2_output, sample, sample_zone_mask, num_samples);
+      if (sample_bus1)
+        addZonedBuffer(bus1_output, sample, sample_zone_mask, num_samples);
+      if (sample_bus2)
+        addZonedBuffer(bus2_output, sample, sample_zone_mask, num_samples);
+      if (sample_bus3)
+        addZonedBuffer(bus3_output, sample, sample_zone_mask, num_samples);
+      if (sample_direct_out)
+        addZonedBuffer(direct_output, sample, sample_zone_mask, num_samples);
     }
-    if (filter1_sample)
-      addZonedBuffer(filter1_output, sample, sample_zone_mask, num_samples);
-    if (filter2_sample)
-      addZonedBuffer(filter2_output, sample, sample_zone_mask, num_samples);
-    if (sample_bus1)
-      addZonedBuffer(bus1_output, sample, sample_zone_mask, num_samples);
-    if (sample_bus2)
-      addZonedBuffer(bus2_output, sample, sample_zone_mask, num_samples);
-    if (sample_bus3)
-      addZonedBuffer(bus3_output, sample, sample_zone_mask, num_samples);
-    if (sample_direct_out)
-      addZonedBuffer(direct_output, sample, sample_zone_mask, num_samples);
 
     const poly_float* granular = granular_->output(GranularModule::kLevelled)->buffer;
     poly_float granular_zone_mask = getZoneMask(granular_key_zone_start_, granular_key_zone_end_,
@@ -248,23 +303,91 @@ namespace vital {
     bool granular_bus2 = granular_destination == constants::kBus2;
     bool granular_bus3 = granular_destination == constants::kBus3;
     bool granular_direct_out = granular_destination == constants::kDirectOut;
-    if (granular_raw || (!filter2_granular && filter1_granular && !filter1_on) ||
-                        (!filter1_granular && filter2_granular && !filter2_on) ||
-                        (filter1_granular && filter2_granular && !filter1_on && !filter2_on)) {
-      addZonedBuffer(raw_output, granular, granular_zone_mask, num_samples);
+    if (!any_source_solo || granular_solo_->value() >= 0.5f) {
+      if (granular_raw || (!filter2_granular && filter1_granular && !filter1_on) ||
+                          (!filter1_granular && filter2_granular && !filter2_on) ||
+                          (filter1_granular && filter2_granular && !filter1_on && !filter2_on)) {
+        addZonedBuffer(raw_output, granular, granular_zone_mask, num_samples);
+      }
+      if (filter1_granular)
+        addZonedBuffer(filter1_output, granular, granular_zone_mask, num_samples);
+      if (filter2_granular)
+        addZonedBuffer(filter2_output, granular, granular_zone_mask, num_samples);
+      if (granular_bus1)
+        addZonedBuffer(bus1_output, granular, granular_zone_mask, num_samples);
+      if (granular_bus2)
+        addZonedBuffer(bus2_output, granular, granular_zone_mask, num_samples);
+      if (granular_bus3)
+        addZonedBuffer(bus3_output, granular, granular_zone_mask, num_samples);
+      if (granular_direct_out)
+        addZonedBuffer(direct_output, granular, granular_zone_mask, num_samples);
     }
-    if (filter1_granular)
-      addZonedBuffer(filter1_output, granular, granular_zone_mask, num_samples);
-    if (filter2_granular)
-      addZonedBuffer(filter2_output, granular, granular_zone_mask, num_samples);
-    if (granular_bus1)
-      addZonedBuffer(bus1_output, granular, granular_zone_mask, num_samples);
-    if (granular_bus2)
-      addZonedBuffer(bus2_output, granular, granular_zone_mask, num_samples);
-    if (granular_bus3)
-      addZonedBuffer(bus3_output, granular, granular_zone_mask, num_samples);
-    if (granular_direct_out)
-      addZonedBuffer(direct_output, granular, granular_zone_mask, num_samples);
+
+    const poly_float* noise = noise_->output(NoiseModule::kLevelled)->buffer;
+    poly_float noise_zone_mask = getZoneMask(noise_key_zone_start_, noise_key_zone_end_,
+                                             noise_velocity_zone_start_, noise_velocity_zone_end_);
+
+    int noise_destination = noise_destination_->value();
+    bool noise_raw = noise_destination == constants::kEffects;
+    bool filter1_noise = noise_destination == constants::kFilter1 || noise_destination == constants::kDualFilters;
+    bool filter2_noise = noise_destination == constants::kFilter2 || noise_destination == constants::kDualFilters;
+    bool noise_bus1 = noise_destination == constants::kBus1;
+    bool noise_bus2 = noise_destination == constants::kBus2;
+    bool noise_bus3 = noise_destination == constants::kBus3;
+    bool noise_direct_out = noise_destination == constants::kDirectOut;
+    if (!any_source_solo || noise_solo_->value() >= 0.5f) {
+      if (noise_raw || (!filter2_noise && filter1_noise && !filter1_on) ||
+                       (!filter1_noise && filter2_noise && !filter2_on) ||
+                       (filter1_noise && filter2_noise && !filter1_on && !filter2_on)) {
+        addZonedBuffer(raw_output, noise, noise_zone_mask, num_samples);
+      }
+      if (filter1_noise)
+        addZonedBuffer(filter1_output, noise, noise_zone_mask, num_samples);
+      if (filter2_noise)
+        addZonedBuffer(filter2_output, noise, noise_zone_mask, num_samples);
+      if (noise_bus1)
+        addZonedBuffer(bus1_output, noise, noise_zone_mask, num_samples);
+      if (noise_bus2)
+        addZonedBuffer(bus2_output, noise, noise_zone_mask, num_samples);
+      if (noise_bus3)
+        addZonedBuffer(bus3_output, noise, noise_zone_mask, num_samples);
+      if (noise_direct_out)
+        addZonedBuffer(direct_output, noise, noise_zone_mask, num_samples);
+    }
+
+    const poly_float* spectral = spectral_->output(SpectralModule::kLevelled)->buffer;
+    poly_float spectral_zone_mask = getZoneMask(spectral_key_zone_start_, spectral_key_zone_end_,
+                                                spectral_velocity_zone_start_, spectral_velocity_zone_end_);
+
+    int spectral_destination = spectral_destination_->value();
+    bool spectral_raw = spectral_destination == constants::kEffects;
+    bool filter1_spectral = spectral_destination == constants::kFilter1 ||
+                            spectral_destination == constants::kDualFilters;
+    bool filter2_spectral = spectral_destination == constants::kFilter2 ||
+                            spectral_destination == constants::kDualFilters;
+    bool spectral_bus1 = spectral_destination == constants::kBus1;
+    bool spectral_bus2 = spectral_destination == constants::kBus2;
+    bool spectral_bus3 = spectral_destination == constants::kBus3;
+    bool spectral_direct_out = spectral_destination == constants::kDirectOut;
+    if (!any_source_solo || spectral_solo_->value() >= 0.5f) {
+      if (spectral_raw || (!filter2_spectral && filter1_spectral && !filter1_on) ||
+                          (!filter1_spectral && filter2_spectral && !filter2_on) ||
+                          (filter1_spectral && filter2_spectral && !filter1_on && !filter2_on)) {
+        addZonedBuffer(raw_output, spectral, spectral_zone_mask, num_samples);
+      }
+      if (filter1_spectral)
+        addZonedBuffer(filter1_output, spectral, spectral_zone_mask, num_samples);
+      if (filter2_spectral)
+        addZonedBuffer(filter2_output, spectral, spectral_zone_mask, num_samples);
+      if (spectral_bus1)
+        addZonedBuffer(bus1_output, spectral, spectral_zone_mask, num_samples);
+      if (spectral_bus2)
+        addZonedBuffer(bus2_output, spectral, spectral_zone_mask, num_samples);
+      if (spectral_bus3)
+        addZonedBuffer(bus3_output, spectral, spectral_zone_mask, num_samples);
+      if (spectral_direct_out)
+        addZonedBuffer(direct_output, spectral, spectral_zone_mask, num_samples);
+    }
 
   }
 } // namespace vital

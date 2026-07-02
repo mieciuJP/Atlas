@@ -58,6 +58,7 @@ namespace vital {
       Wavetable* getWavetable(int index) { return producers_->getWavetable(index); }
       Sample* getSample() { return producers_->getSample(); }
       Sample* getGranularSample() { return producers_->getGranularSample(); }
+      Sample* getSpectralSample() { return producers_->getSpectralSample(); }
       LineGenerator* getLfoSource(int index) { return &lfo_sources_[index]; }
       Output* getDirectOutput() { return getAccumulatedOutput(direct_output_->output()); }
       Output* getBusOutput(int index) { return getAccumulatedOutput(bus_outputs_[index]->output()); }

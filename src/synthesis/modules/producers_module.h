@@ -20,6 +20,8 @@
 #include "oscillator_module.h"
 #include "sample_module.h"
 #include "granular_module.h"
+#include "noise_module.h"
+#include "spectral_module.h"
 
 namespace vital {
   class ProducersModule : public SynthModule {
@@ -85,6 +87,7 @@ namespace vital {
 
       Sample* getSample() { return sampler_->getSample(); }
       Sample* getGranularSample() { return granular_->getSample(); }
+      Sample* getSpectralSample() { return spectral_->getSample(); }
       Output* samplePhaseOutput() { return sampler_->getPhaseOutput(); }
       Output* granularPhaseOutput() { return granular_->getPhaseOutput(); }
       void setFilter1On(const Value* on) { filter1_on_ = on; }
@@ -97,22 +100,39 @@ namespace vital {
       void addZonedBuffer(poly_float* dest, const poly_float* source, poly_float zone_mask, int num_samples) const;
       OscillatorModule* oscillators_[kNumOscillators];
       Value* oscillator_destinations_[kNumOscillators];
+      Value* oscillator_solo_[kNumOscillators];
       Value* oscillator_key_zone_start_[kNumOscillators];
       Value* oscillator_key_zone_end_[kNumOscillators];
       Value* oscillator_velocity_zone_start_[kNumOscillators];
       Value* oscillator_velocity_zone_end_[kNumOscillators];
       Value* sample_destination_;
+      Value* sample_solo_;
       Value* sample_key_zone_start_;
       Value* sample_key_zone_end_;
       Value* sample_velocity_zone_start_;
       Value* sample_velocity_zone_end_;
       SampleModule* sampler_;
       Value* granular_destination_;
+      Value* granular_solo_;
       Value* granular_key_zone_start_;
       Value* granular_key_zone_end_;
       Value* granular_velocity_zone_start_;
       Value* granular_velocity_zone_end_;
       GranularModule* granular_;
+      Value* noise_destination_;
+      Value* noise_solo_;
+      Value* noise_key_zone_start_;
+      Value* noise_key_zone_end_;
+      Value* noise_velocity_zone_start_;
+      Value* noise_velocity_zone_end_;
+      NoiseModule* noise_;
+      Value* spectral_destination_;
+      Value* spectral_solo_;
+      Value* spectral_key_zone_start_;
+      Value* spectral_key_zone_end_;
+      Value* spectral_velocity_zone_start_;
+      Value* spectral_velocity_zone_end_;
+      SpectralModule* spectral_;
 
       const Value* filter1_on_;
       const Value* filter2_on_;
