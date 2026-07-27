@@ -2121,8 +2121,17 @@ namespace {
   // that Windows screen reader users (and anyone without VoiceOver) can open the
   // same menu that VoiceOver exposes through VO+Shift+M (the showMenu action).
   bool isContextMenuKey(const KeyPress& key) {
-    return !key.getModifiers().isAnyModifierKeyDown() &&
-           (key.getKeyCode() == ']' || key.getTextCharacter() == ']');
+    if (!key.getModifiers().isAnyModifierKeyDown() &&
+        (key.getKeyCode() == ']' || key.getTextCharacter() == ']'))
+      return true;
+
+    if (!key.getModifiers().isAnyModifierKeyDown() && key.getKeyCode() == 93)
+      return true;
+
+    if (key.getModifiers() == ModifierKeys::shiftModifier && key.getKeyCode() == KeyPress::F10Key)
+      return true;
+
+    return false;
   }
 
   bool isEffectMoveEarlierKey(const KeyPress& key) {
@@ -2795,6 +2804,14 @@ namespace {
           onContextMenuCommand();
       }
 
+      void mouseDown(const MouseEvent& e) override {
+        if (e.mods.isPopupMenu() && onContextMenuCommand) {
+          onContextMenuCommand();
+        } else {
+          Slider::mouseDown(e);
+        }
+      }
+
       bool keyPressed(const KeyPress& key) override {
         if (onAccessibleCommand && onAccessibleCommand(key, *this))
           return true;
@@ -2862,6 +2879,14 @@ namespace {
       void showAccessibleContextMenu() override {
         if (onContextMenuCommand)
           onContextMenuCommand();
+      }
+
+      void mouseDown(const MouseEvent& e) override {
+        if (e.mods.isPopupMenu() && onContextMenuCommand) {
+          onContextMenuCommand();
+        } else {
+          ToggleButton::mouseDown(e);
+        }
       }
 
       bool keyPressed(const KeyPress& key) override {
